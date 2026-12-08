@@ -74,6 +74,9 @@ GoRouter createAppRouter({
   String initialLocation = AppRoutes.splash,
   Duration splashDuration = const Duration(milliseconds: 1100),
 }) {
+  final isOrganizeTabActiveNotifier = ValueNotifier<bool>(
+    initialLocation == AppRoutes.organize,
+  );
   final isFeedTabActiveNotifier = ValueNotifier<bool>(
     initialLocation == AppRoutes.feed,
   );
@@ -129,13 +132,19 @@ GoRouter createAppRouter({
                       titleBuilder: (ctx) => ctx.l10n.navOrganize,
                     );
                   }
-                  return OrganizeScreen(
-                    controller: organizeController,
-                    onOpenLikes: () => context.push(AppRoutes.likes),
-                    onOpenClean: (tabIndex) =>
-                        context.push('${AppRoutes.clean}?tab=$tabIndex'),
-                    onOpenCompress: (tabIndex) =>
-                        context.push('${AppRoutes.compress}?tab=$tabIndex'),
+                  return ValueListenableBuilder<bool>(
+                    valueListenable: isOrganizeTabActiveNotifier,
+                    builder: (context, isOrganizeActive, _) {
+                      return OrganizeScreen(
+                        controller: organizeController,
+                        isActiveTab: isOrganizeActive,
+                        onOpenLikes: () => context.push(AppRoutes.likes),
+                        onOpenClean: (tabIndex) =>
+                            context.push('${AppRoutes.clean}?tab=$tabIndex'),
+                        onOpenCompress: (tabIndex) =>
+                            context.push('${AppRoutes.compress}?tab=$tabIndex'),
+                      );
+                    },
                   );
                 },
               ),
@@ -278,9 +287,13 @@ GoRouter createAppRouter({
   );
   router.routerDelegate.addListener(() {
     final currentPath = router.routerDelegate.currentConfiguration.uri.path;
-    final nextActive = currentPath == AppRoutes.feed;
-    if (isFeedTabActiveNotifier.value != nextActive) {
-      isFeedTabActiveNotifier.value = nextActive;
+    final nextOrganizeActive = currentPath == AppRoutes.organize;
+    if (isOrganizeTabActiveNotifier.value != nextOrganizeActive) {
+      isOrganizeTabActiveNotifier.value = nextOrganizeActive;
+    }
+    final nextFeedActive = currentPath == AppRoutes.feed;
+    if (isFeedTabActiveNotifier.value != nextFeedActive) {
+      isFeedTabActiveNotifier.value = nextFeedActive;
     }
   });
   return router;
@@ -311,6 +324,7 @@ class _CleanRouteHostState extends State<_CleanRouteHost> {
       mediaRepository: widget.dependencies.mediaRepository,
       analysisService: widget.dependencies.mediaAnalysisService,
       fileOperationService: widget.dependencies.fileOperationService,
+      preferences: widget.dependencies.preferences,
     );
     final safeTab = widget.initialTabIndex.clamp(0, CleanTab.values.length - 1);
     _controller.selectTab(CleanTab.values[safeTab]);
@@ -326,7 +340,7 @@ class _CleanRouteHostState extends State<_CleanRouteHost> {
   Widget build(BuildContext context) {
     return CleanScreen(
       controller: _controller,
-      isHapticsEnabled: widget.dependencies.preferences.isHapticsEnabled,
+      preferences: widget.dependencies.preferences,
       onBack: widget.onBack,
     );
   }
@@ -374,7 +388,7 @@ class _CompressRouteHostState extends State<_CompressRouteHost> {
   Widget build(BuildContext context) {
     return CompressScreen(
       controller: _controller,
-      isHapticsEnabled: widget.dependencies.preferences.isHapticsEnabled,
+      preferences: widget.dependencies.preferences,
       onBack: widget.onBack,
     );
   }

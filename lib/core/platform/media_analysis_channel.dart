@@ -67,9 +67,9 @@ class MediaAnalysisResult {
   bool get isLowQuality =>
       blurVariance < 100.0 ||
       exposureAvg < 40 ||
-      exposureAvg > 215 ||
+      exposureAvg > 220 ||
       hasClosedEyes ||
-      solidColorStdDev < 10.0;
+      solidColorStdDev < 5.0;
 
   @override
   bool operator ==(Object other) {

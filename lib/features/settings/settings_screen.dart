@@ -114,14 +114,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       listenable: widget.controller,
       builder: (context, _) {
         final state = widget.controller.state;
-        if (state.language == AppLanguage.arabic && state.avatarType != 'boy') {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) {
-              widget.controller.setAvatarType('boy');
-            }
-          });
-        }
-
         final showAvatarSelector = state.language != AppLanguage.arabic;
 
         return Scaffold(

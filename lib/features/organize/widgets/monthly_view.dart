@@ -433,6 +433,7 @@ class MonthlyReviewView extends StatefulWidget {
     required this.onTrashClick,
     required this.onBack,
     super.key,
+    this.isViewportActive = true,
   });
 
   /// 当月全量媒体项。
@@ -452,6 +453,9 @@ class MonthlyReviewView extends StatefulWidget {
 
   /// 返回月度列表回调。
   final VoidCallback onBack;
+
+  /// 当前月度专场视口是否处于可见激活状态。
+  final bool isViewportActive;
 
   @override
   State<MonthlyReviewView> createState() => _MonthlyReviewViewState();
@@ -574,6 +578,7 @@ class _MonthlyReviewViewState extends State<MonthlyReviewView> {
               items: _queue,
               controller: widget.controller,
               undoAnimationTarget: _undoTarget,
+              isViewportActive: widget.isViewportActive,
               onSwipeLeft: (item) => _onSwipe(item, SwipeDirection.left),
               onSwipeRight: (item) => _onSwipe(item, SwipeDirection.right),
               onSwipeUp: (item) => _onSwipe(item, SwipeDirection.up),

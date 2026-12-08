@@ -22,6 +22,7 @@ class PhotoCard extends StatefulWidget {
     required this.controller,
     super.key,
     this.isTopCard = true,
+    this.isViewportActive = true,
     this.isExpanded = false,
     this.showActions = true,
     this.onToggleExpand,
@@ -35,6 +36,9 @@ class PhotoCard extends StatefulWidget {
 
   /// 是否为当前卡片堆最顶层卡片。
   final bool isTopCard;
+
+  /// 当前整理视口是否处于可见激活状态（非切页、无浮层遮挡）。
+  final bool isViewportActive;
 
   /// EXIF 信息覆盖层是否处于展开状态。
   final bool isExpanded;
@@ -110,7 +114,8 @@ class _PhotoCardState extends State<PhotoCard> {
     final semantic = context.semanticColors;
     final textTheme = context.textTheme;
     final item = _exifItem ?? widget.item;
-    final shouldPlayMotion = widget.isTopCard && !widget.isExpanded;
+    final canMountMotion = widget.isTopCard && !widget.isExpanded;
+    final shouldPlayMotion = canMountMotion && widget.isViewportActive;
     final switchDuration = AppMotion.resolveDuration(context, AppMotion.medium);
     final iconSwitchDuration =
         AppMotion.resolveDuration(context, AppMotion.fast);
@@ -132,13 +137,13 @@ class _PhotoCardState extends State<PhotoCard> {
           fit: StackFit.expand,
           children: <Widget>[
             if (item.isVideo) ...<Widget>[
-              if (shouldPlayMotion)
+              if (canMountMotion)
                 ReliveVideoPlayer(
                   sourceKey: 'organize_video_${item.id}',
                   resolvePlayableUri: () =>
                       widget.controller.resolvePlayableVideo(item),
                   isMuted: _isMuted,
-                  shouldPlay: true,
+                  shouldPlay: shouldPlayMotion,
                   fit: BoxFit.cover,
                   placeholder: staticThumbnail,
                 )
@@ -161,13 +166,13 @@ class _PhotoCardState extends State<PhotoCard> {
                 ),
               ],
             ] else if (item.isLivePhoto) ...<Widget>[
-              if (shouldPlayMotion)
+              if (canMountMotion)
                 ReliveVideoPlayer(
                   sourceKey: 'organize_live_${item.id}',
                   resolvePlayableUri: () =>
                       widget.controller.resolvePlayableVideo(item),
                   isMuted: _isMuted,
-                  shouldPlay: true,
+                  shouldPlay: shouldPlayMotion,
                   fit: BoxFit.contain,
                   placeholder: staticThumbnail,
                 )

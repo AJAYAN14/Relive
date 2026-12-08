@@ -116,7 +116,7 @@ object MotionPhotoHelper {
             return false
         }
 
-        if (path != null) {
+        if (!path.isNullOrBlank()) {
             val lower = path.lowercase()
             if (!lower.endsWith(".jpg") && !lower.endsWith(".jpeg") &&
                 !lower.endsWith(".heic") && !lower.endsWith(".heif")
@@ -133,10 +133,22 @@ object MotionPhotoHelper {
                 return false
             }
 
-            val xmpString = String(headerBytes, StandardCharsets.ISO_8859_1)
-            if (!xmpString.contains("MotionPhoto", ignoreCase = true) &&
-                !xmpString.contains("MicroVideo", ignoreCase = true)
-            ) {
+            var xmpString = String(headerBytes, StandardCharsets.ISO_8859_1)
+            var hasXmpMarker = xmpString.contains("MotionPhoto", ignoreCase = true) ||
+                xmpString.contains("MicroVideo", ignoreCase = true)
+            if (!hasXmpMarker && fileSize > HEADER_SCAN_SIZE) {
+                val tailBytes = readTailBytes(context, uri, path, fileSize, TAIL_SCAN_SIZE)
+                if (tailBytes != null && tailBytes.isNotEmpty()) {
+                    val tailString = String(tailBytes, StandardCharsets.ISO_8859_1)
+                    if (tailString.contains("MotionPhoto", ignoreCase = true) ||
+                        tailString.contains("MicroVideo", ignoreCase = true)
+                    ) {
+                        xmpString = tailString
+                        hasXmpMarker = true
+                    }
+                }
+            }
+            if (!hasXmpMarker) {
                 motionPhotoStatusCache[id] = false
                 return false
             }
@@ -208,10 +220,10 @@ object MotionPhotoHelper {
             return null
         }
 
+        val tempFile = File(cacheDir, "live_$id.tmp")
         return try {
-            val tempFile = File(cacheDir, "live_$id.tmp")
             val buffer = ByteArray(CHUNK_SIZE)
-            if (path != null && File(path).canRead()) {
+            if (!path.isNullOrBlank() && File(path).canRead()) {
                 RandomAccessFile(path, "r").use { raf ->
                     raf.seek(offset)
                     FileOutputStream(tempFile).use { fos ->
@@ -237,14 +249,21 @@ object MotionPhotoHelper {
 
             if (tempFile.exists() && tempFile.length() > 1024) {
                 if (targetFile.exists()) targetFile.delete()
-                tempFile.renameTo(targetFile)
-                Uri.fromFile(targetFile).toString()
+                if (tempFile.renameTo(targetFile)) {
+                    Uri.fromFile(targetFile).toString()
+                } else {
+                    null
+                }
             } else {
                 null
             }
         } catch (e: Exception) {
             Log.e(TAG, "提取实况视频流失败: id=$id", e)
             null
+        } finally {
+            if (tempFile.exists()) {
+                tempFile.delete()
+            }
         }
     }
 
@@ -411,4 +430,51 @@ object MotionPhotoHelper {
         }
         return null
     }
+
+    private fun readTailBytes(
+        context: Context,
+        uri: Uri,
+        path: String?,
+        fileSize: Long,
+        tailSize: Int
+    ): ByteArray? {
+        val startOffset = (fileSize - tailSize).coerceAtLeast(0L)
+        val lengthToRead = (fileSize - startOffset).toInt()
+        if (lengthToRead <= 0) return null
+        return try {
+            val buffer = ByteArray(lengthToRead)
+            var totalRead = 0
+            if (!path.isNullOrBlank() && File(path).canRead()) {
+                RandomAccessFile(path, "r").use { raf ->
+                    raf.seek(startOffset)
+                    while (totalRead < lengthToRead) {
+                        val r = raf.read(buffer, totalRead, lengthToRead - totalRead)
+                        if (r <= 0) break
+                        totalRead += r
+                    }
+                }
+            } else {
+                context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { pfd ->
+                    FileInputStream(pfd.fileDescriptor).use { fis ->
+                        fis.channel.position(startOffset)
+                        while (totalRead < lengthToRead) {
+                            val r = fis.read(buffer, totalRead, lengthToRead - totalRead)
+                            if (r <= 0) break
+                            totalRead += r
+                        }
+                    }
+                }
+            }
+            if (totalRead > 0) {
+                if (totalRead == lengthToRead) buffer else buffer.copyOf(totalRead)
+            } else {
+                null
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "读取文件尾部字节失败: ${e.message}")
+            null
+        }
+    }
+
+    private const val TAIL_SCAN_SIZE = 65536
 }

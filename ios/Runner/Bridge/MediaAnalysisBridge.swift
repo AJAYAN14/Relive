@@ -1,24 +1,32 @@
 import CoreGraphics
+import CoreImage
 import Flutter
+import ImageIO
 import Photos
 import UIKit
 import Vision
 
-/// iOS 端侧视觉分析（Apple Vision 图像分类、人脸检测与画质哈希）桥接器。
+/// iOS 端侧视觉分析（Apple Vision 图像分类、人脸关键点闭眼检测与画质哈希）桥接器。
 final class MediaAnalysisBridge: NSObject, FlutterStreamHandler {
   static let methodChannelName = "com.jian.relive/media_analysis"
   static let eventChannelName = "com.jian.relive/media_analysis/events"
 
-  private let queue = DispatchQueue(label: "com.jian.relive.media_analysis", qos: .utility)
+  private let scanQueue = DispatchQueue(label: "com.jian.relive.media_analysis.scan", qos: .utility)
+  private let labelQueue = DispatchQueue(label: "com.jian.relive.media_analysis.label", qos: .userInitiated)
+  private let stateLock = NSLock()
+  private let ciContext = CIContext()
   private let imageManager = PHCachingImageManager()
+
   private var analysisCache: [Int64: [String: Any]] = [:]
+  private var failedIds: Set<Int64> = []
   private var eventSink: FlutterEventSink?
-  private var scanCancelled = false
+  private var scanGeneration: UInt64 = 0
   private var isScanning = false
+  private var labelMap: [String: [String: String]]?
 
   override init() {
     super.init()
-    queue.async {
+    scanQueue.async {
       self.loadPersistedCache()
     }
   }
@@ -31,27 +39,27 @@ final class MediaAnalysisBridge: NSObject, FlutterStreamHandler {
         result([String]())
         return
       }
-      analyzeImageLabels(uriString: uriString, result: result)
+      let languageCode = (args["languageCode"] as? String) ?? "en"
+      analyzeImageLabels(uriString: uriString, languageCode: languageCode, result: result)
     case "startScan":
       let args = call.arguments as? [String: Any]
       let items = args?["items"] as? [[String: Any]] ?? []
       startScan(items: items, result: result)
     case "stopScan":
-      scanCancelled = true
-      isScanning = false
+      stopScan()
       result(nil)
     case "getAnalysis":
       let args = call.arguments as? [String: Any]
       let id = (args?["id"] as? NSNumber)?.int64Value
-      queue.async {
-        let entry = id.flatMap { self.analysisCache[$0] }
-        DispatchQueue.main.async { result(entry) }
-      }
+      stateLock.lock()
+      let entry = id.flatMap { analysisCache[$0] }
+      stateLock.unlock()
+      result(entry)
     case "getAllAnalysis":
-      queue.async {
-        let mapped = Dictionary(uniqueKeysWithValues: self.analysisCache.map { ("\($0.key)", $0.value) })
-        DispatchQueue.main.async { result(mapped) }
-      }
+      stateLock.lock()
+      let mapped = Dictionary(uniqueKeysWithValues: analysisCache.map { ("\($0.key)", $0.value) })
+      stateLock.unlock()
+      result(mapped)
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -77,88 +85,175 @@ final class MediaAnalysisBridge: NSObject, FlutterStreamHandler {
     }
   }
 
-  private func analyzeImageLabels(uriString: String, result: @escaping FlutterResult) {
-    let identifier = MediaLibraryBridge.localIdentifier(from: uriString)
-    guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [identifier], options: nil).firstObject else {
-      result([String]())
-      return
-    }
-
-    let options = PHImageRequestOptions()
-    options.deliveryMode = .fastFormat
-    options.isNetworkAccessAllowed = false
-
-    imageManager.requestImage(
-      for: asset,
-      targetSize: CGSize(width: 512, height: 512),
-      contentMode: .aspectFit,
-      options: options
-    ) { image, _ in
-      guard let cgImage = image?.cgImage else {
+  private func analyzeImageLabels(uriString: String, languageCode: String, result: @escaping FlutterResult) {
+    labelQueue.async {
+      let identifier = MediaLibraryBridge.localIdentifier(from: uriString)
+      guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [identifier], options: nil).firstObject else {
         DispatchQueue.main.async { result([String]()) }
         return
       }
-      self.queue.async {
-        let request = VNClassifyImageRequest()
-        let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
-        var labels: [String] = []
-        do {
-          try handler.perform([request])
-          labels = (request.results ?? [])
-            .filter { $0.confidence > 0.75 }
-            .prefix(3)
-            .map { $0.identifier }
-        } catch {
-          labels = []
+
+      let options = PHImageRequestOptions()
+      options.deliveryMode = .fastFormat
+      options.isNetworkAccessAllowed = false
+
+      self.imageManager.requestImage(
+        for: asset,
+        targetSize: CGSize(width: 512, height: 512),
+        contentMode: .aspectFit,
+        options: options
+      ) { image, info in
+        if (info?[PHImageResultIsDegradedKey] as? Bool) == true && image == nil {
+          return
         }
-        DispatchQueue.main.async { result(labels) }
+        guard let uiImage = image,
+              let cgImage = self.resolveCGImage(from: uiImage) else {
+          DispatchQueue.main.async { result([String]()) }
+          return
+        }
+        let orientation = Self.cgImageOrientation(from: uiImage.imageOrientation)
+        self.labelQueue.async {
+          let dict = self.ensureLabelMapLoaded()
+          let request = VNClassifyImageRequest()
+          let handler = VNImageRequestHandler(cgImage: cgImage, orientation: orientation, options: [:])
+          var labels: [String] = []
+          do {
+            try handler.perform([request])
+            labels = (request.results ?? [])
+              .filter { $0.confidence > 0.75 }
+              .sorted { $0.confidence > $1.confidence }
+              .prefix(3)
+              .map { obs in
+                let rawKey = obs.identifier.replacingOccurrences(of: "_", with: " ")
+                if languageCode == "en" {
+                  return rawKey
+                }
+                return dict[rawKey.lowercased()]?[languageCode] ?? rawKey
+              }
+          } catch {
+            labels = []
+          }
+          DispatchQueue.main.async { result(labels) }
+        }
       }
     }
   }
 
   private func startScan(items: [[String: Any]], result: @escaping FlutterResult) {
+    stateLock.lock()
     if isScanning {
+      stateLock.unlock()
       result(nil)
       return
     }
     isScanning = true
-    scanCancelled = false
+    scanGeneration &+= 1
+    let myGeneration = scanGeneration
+    stateLock.unlock()
+
     result(nil)
 
-    queue.async {
+    scanQueue.async {
       let photoItems = items.filter { ($0["type"] as? String) == "photo" }
       let total = photoItems.count
       if total == 0 {
-        self.isScanning = false
-        self.emitProgress(scanning: false, progress: 1.0, ratePerMinute: 0.0)
+        self.finishScanIfCurrent(generation: myGeneration)
         return
       }
 
-      let startTime = Date()
-      var processed = 0
+      var pendingItems: [(Int64, String)] = []
+      var alreadyAnalyzed = 0
+      self.stateLock.lock()
       for item in photoItems {
-        if self.scanCancelled { break }
         guard let id = (item["id"] as? NSNumber)?.int64Value,
               let uriString = item["uri"] as? String else {
           continue
         }
-        if self.analysisCache[id] == nil {
+        if self.analysisCache[id] != nil || self.failedIds.contains(id) {
+          alreadyAnalyzed += 1
+        } else {
+          pendingItems.append((id, uriString))
+        }
+      }
+      self.stateLock.unlock()
+
+      self.emitProgress(scanning: true, progress: Double(alreadyAnalyzed) / Double(total), ratePerMinute: 0.0)
+      if pendingItems.isEmpty {
+        self.finishScanIfCurrent(generation: myGeneration)
+        return
+      }
+
+      let startTime = Date()
+      var lastEmitTime = Date.distantPast
+      var newlyProcessed = 0
+      var smoothedRate = 0.0
+
+      for (id, uriString) in pendingItems {
+        if !self.isCurrentScan(generation: myGeneration) { break }
+        autoreleasepool {
           if let entry = self.analyzeSync(id: id, uriString: uriString) {
+            self.stateLock.lock()
             self.analysisCache[id] = entry
+            self.stateLock.unlock()
+          } else {
+            self.stateLock.lock()
+            self.failedIds.insert(id)
+            self.stateLock.unlock()
           }
         }
-        processed += 1
-        let elapsedMin = max(0.25, Date().timeIntervalSince(startTime) / 60.0)
-        let rate = Double(processed) / elapsedMin
-        self.emitProgress(scanning: true, progress: Double(processed) / Double(total), ratePerMinute: rate)
-        if processed % 20 == 0 {
+        newlyProcessed += 1
+        let now = Date()
+        let elapsedSec = now.timeIntervalSince(startTime)
+        if newlyProcessed >= 3 && elapsedSec >= 1.0 {
+          let rawRate = Double(newlyProcessed) / max(1.0 / 60.0, elapsedSec / 60.0)
+          smoothedRate = smoothedRate == 0.0 ? rawRate : (smoothedRate * 0.7 + rawRate * 0.3)
+        }
+        if now.timeIntervalSince(lastEmitTime) >= 0.25 || newlyProcessed == pendingItems.count {
+          let totalDone = alreadyAnalyzed + newlyProcessed
+          self.emitProgress(
+            scanning: true,
+            progress: min(1.0, Double(totalDone) / Double(total)),
+            ratePerMinute: smoothedRate
+          )
+          lastEmitTime = now
+        }
+        if newlyProcessed % 20 == 0 {
           self.savePersistedCache()
         }
       }
 
       self.savePersistedCache()
-      self.isScanning = false
-      self.emitProgress(scanning: false, progress: 1.0, ratePerMinute: 0.0)
+      self.finishScanIfCurrent(generation: myGeneration)
+    }
+  }
+
+  private func stopScan() {
+    stateLock.lock()
+    let wasScanning = isScanning
+    scanGeneration &+= 1
+    isScanning = false
+    stateLock.unlock()
+    if wasScanning {
+      emitProgress(scanning: false, progress: 0.0, ratePerMinute: 0.0)
+    }
+  }
+
+  private func isCurrentScan(generation: UInt64) -> Bool {
+    stateLock.lock()
+    let valid = isScanning && scanGeneration == generation
+    stateLock.unlock()
+    return valid
+  }
+
+  private func finishScanIfCurrent(generation: UInt64) {
+    stateLock.lock()
+    let shouldFinish = scanGeneration == generation
+    if shouldFinish {
+      isScanning = false
+    }
+    stateLock.unlock()
+    if shouldFinish {
+      emitProgress(scanning: false, progress: 1.0, ratePerMinute: 0.0)
     }
   }
 
@@ -186,10 +281,12 @@ final class MediaAnalysisBridge: NSObject, FlutterStreamHandler {
     }
     semaphore.wait()
 
-    guard let cgImage = decodedImage?.cgImage else { return nil }
+    guard let uiImage = decodedImage,
+          let cgImage = resolveCGImage(from: uiImage) else { return nil }
+    let orientation = Self.cgImageOrientation(from: uiImage.imageOrientation)
     let dHash = computeDHash(cgImage: cgImage)
     let (exposure, stdDev, blurVariance) = computeImageQualityMetrics(cgImage: cgImage)
-    let (faceCount, maxFaceSize) = detectFaces(cgImage: cgImage)
+    let (faceCount, maxFaceSize, hasClosedEyes) = detectFaces(cgImage: cgImage, orientation: orientation)
 
     return [
       "id": id,
@@ -199,22 +296,100 @@ final class MediaAnalysisBridge: NSObject, FlutterStreamHandler {
       "solidColorStdDev": stdDev,
       "faceCount": faceCount,
       "maxFaceSize": maxFaceSize,
-      "hasClosedEyes": false,
+      "hasClosedEyes": hasClosedEyes,
       "timestamp": Int64(Date().timeIntervalSince1970 * 1000),
     ]
   }
 
-  private func detectFaces(cgImage: CGImage) -> (Int, Double) {
-    let request = VNDetectFaceRectanglesRequest()
-    let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+  private func detectFaces(cgImage: CGImage, orientation: CGImagePropertyOrientation) -> (Int, Double, Bool) {
+    let request = VNDetectFaceLandmarksRequest()
+    let handler = VNImageRequestHandler(cgImage: cgImage, orientation: orientation, options: [:])
     do {
       try handler.perform([request])
       let faces = request.results ?? []
-      let maxArea = faces.map { Double($0.boundingBox.width * $0.boundingBox.height) }.max() ?? 0.0
-      return (faces.count, maxArea)
+      var maxArea = 0.0
+      var hasClosedEyes = false
+      for face in faces {
+        let area = Double(face.boundingBox.width * face.boundingBox.height)
+        if area > maxArea {
+          maxArea = area
+        }
+        if area >= 0.04,
+           let leftEye = face.landmarks?.leftEye,
+           let rightEye = face.landmarks?.rightEye {
+          let leftEar = Self.eyeAspectRatio(leftEye.normalizedPoints)
+          let rightEar = Self.eyeAspectRatio(rightEye.normalizedPoints)
+          if leftEar < 0.18 && rightEar < 0.18 {
+            hasClosedEyes = true
+          }
+        }
+      }
+      return (faces.count, maxArea, hasClosedEyes)
     } catch {
-      return (0, 0.0)
+      return (0, 0.0, false)
     }
+  }
+
+  private static func eyeAspectRatio(_ points: [CGPoint]) -> Double {
+    guard points.count >= 4 else { return 1.0 }
+    var minX = Double.greatestFiniteMagnitude
+    var maxX = -Double.greatestFiniteMagnitude
+    var minY = Double.greatestFiniteMagnitude
+    var maxY = -Double.greatestFiniteMagnitude
+    for p in points {
+      minX = min(minX, Double(p.x))
+      maxX = max(maxX, Double(p.x))
+      minY = min(minY, Double(p.y))
+      maxY = max(maxY, Double(p.y))
+    }
+    let width = max(0.0001, maxX - minX)
+    return (maxY - minY) / width
+  }
+
+  private func resolveCGImage(from image: UIImage) -> CGImage? {
+    if let cg = image.cgImage {
+      return cg
+    }
+    if let ci = image.ciImage {
+      return ciContext.createCGImage(ci, from: ci.extent)
+    }
+    return nil
+  }
+
+  private static func cgImageOrientation(from orientation: UIImage.Orientation) -> CGImagePropertyOrientation {
+    switch orientation {
+    case .up: return .up
+    case .down: return .down
+    case .left: return .left
+    case .right: return .right
+    case .upMirrored: return .upMirrored
+    case .downMirrored: return .downMirrored
+    case .leftMirrored: return .leftMirrored
+    case .rightMirrored: return .rightMirrored
+    @unknown default: return .up
+    }
+  }
+
+  private func ensureLabelMapLoaded() -> [String: [String: String]] {
+    stateLock.lock()
+    if let cached = labelMap {
+      stateLock.unlock()
+      return cached
+    }
+    stateLock.unlock()
+
+    var loaded: [String: [String: String]] = [:]
+    let lookupKey = FlutterDartProject.lookupKey(forAsset: "assets/imagenet_labels_localized.json")
+    if let path = Bundle.main.path(forResource: lookupKey, ofType: nil),
+       let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+       let json = try? JSONSerialization.jsonObject(with: data) as? [String: [String: String]] {
+      loaded = json
+    }
+
+    stateLock.lock()
+    labelMap = loaded
+    stateLock.unlock()
+    return loaded
   }
 
   private func computeDHash(cgImage: CGImage) -> Int64 {
@@ -311,7 +486,9 @@ final class MediaAnalysisBridge: NSObject, FlutterStreamHandler {
         restored[id] = value
       }
     }
+    stateLock.lock()
     analysisCache = restored
+    stateLock.unlock()
   }
 
   private func savePersistedCache() {
@@ -319,7 +496,9 @@ final class MediaAnalysisBridge: NSObject, FlutterStreamHandler {
     let dir = url.deletingLastPathComponent()
     do {
       try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+      stateLock.lock()
       let raw = Dictionary(uniqueKeysWithValues: analysisCache.map { ("\($0.key)", $0.value) })
+      stateLock.unlock()
       let data = try JSONSerialization.data(withJSONObject: raw)
       try data.write(to: url, options: .atomic)
     } catch {

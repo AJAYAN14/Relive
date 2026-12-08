@@ -52,6 +52,11 @@ class PermissionsBridge(
         return true
     }
 
+    fun dispose() {
+        pendingMediaPermResult = null
+        pendingManageStorageResult = null
+    }
+
     private fun requestMediaPermissions(result: MethodChannel.Result) {
         val current = buildSnapshotMap()
         if (current["hasFullAccess"] == true) {

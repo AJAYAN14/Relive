@@ -7,6 +7,7 @@ import android.util.Log
 import io.flutter.FlutterInjector
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Android 轻量交互音效池桥接器，预加载并低延迟播放 Flutter 内置音频资产。
@@ -15,35 +16,14 @@ class SoundEffectBridge(
     private val context: Context
 ) : MethodChannel.MethodCallHandler {
 
-    private val soundPool: SoundPool
-    private val loadedIds = mutableSetOf<Int>()
-    private val effectSoundIds = mutableMapOf<String, Int>()
-    private var pendingSoundId: Int? = null
+    private var soundPool: SoundPool? = null
+    private val loadedIds = ConcurrentHashMap.newKeySet<Int>()
+    private val effectSoundIds = ConcurrentHashMap<String, Int>()
+    private val pendingSoundIds = ConcurrentHashMap.newKeySet<Int>()
+    private val poolLock = Any()
 
     init {
-        val attributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_MEDIA)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
-        soundPool = SoundPool.Builder()
-            .setMaxStreams(4)
-            .setAudioAttributes(attributes)
-            .build()
-
-        soundPool.setOnLoadCompleteListener { pool, sampleId, status ->
-            if (status == 0) {
-                loadedIds.add(sampleId)
-                if (pendingSoundId == sampleId) {
-                    pendingSoundId = null
-                    pool.play(sampleId, 1f, 1f, 1, 0, 1f)
-                }
-            }
-        }
-
-        preloadEffect("card_swipe", "assets/sounds/cards.mp3")
-        preloadEffect("delete", "assets/sounds/delete_sound.mp3")
-        preloadEffect("like", "assets/sounds/magic.mp3")
-        preloadEffect("start", "assets/sounds/start.mp3")
+        ensurePoolInitialized()
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -62,17 +42,51 @@ class SoundEffectBridge(
     }
 
     fun dispose() {
-        loadedIds.clear()
-        effectSoundIds.clear()
-        pendingSoundId = null
-        soundPool.release()
+        synchronized(poolLock) {
+            loadedIds.clear()
+            effectSoundIds.clear()
+            pendingSoundIds.clear()
+            soundPool?.release()
+            soundPool = null
+        }
     }
 
-    private fun preloadEffect(effectKey: String, assetPath: String) {
+    private fun ensurePoolInitialized(): SoundPool {
+        synchronized(poolLock) {
+            soundPool?.let { return it }
+            val attributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val pool = SoundPool.Builder()
+                .setMaxStreams(4)
+                .setAudioAttributes(attributes)
+                .build()
+
+            pool.setOnLoadCompleteListener { activePool, sampleId, status ->
+                if (status == 0) {
+                    loadedIds.add(sampleId)
+                    if (pendingSoundIds.remove(sampleId)) {
+                        activePool.play(sampleId, 1f, 1f, 1, 0, 1f)
+                    }
+                } else {
+                    pendingSoundIds.remove(sampleId)
+                }
+            }
+            soundPool = pool
+            preloadEffect(pool, "card_swipe", "assets/sounds/cards.mp3")
+            preloadEffect(pool, "delete", "assets/sounds/delete_sound.mp3")
+            preloadEffect(pool, "like", "assets/sounds/magic.mp3")
+            preloadEffect(pool, "start", "assets/sounds/start.mp3")
+            return pool
+        }
+    }
+
+    private fun preloadEffect(pool: SoundPool, effectKey: String, assetPath: String) {
         runCatching {
             val lookupKey = FlutterInjector.instance().flutterLoader().getLookupKeyForAsset(assetPath)
             context.assets.openFd(lookupKey).use { fd ->
-                val soundId = soundPool.load(fd, 1)
+                val soundId = pool.load(fd, 1)
                 effectSoundIds[effectKey] = soundId
             }
         }.onFailure { error ->
@@ -81,11 +95,12 @@ class SoundEffectBridge(
     }
 
     private fun playEffect(effectKey: String) {
+        val pool = ensurePoolInitialized()
         val soundId = effectSoundIds[effectKey] ?: return
         if (loadedIds.contains(soundId)) {
-            soundPool.play(soundId, 1f, 1f, 1, 0, 1f)
+            pool.play(soundId, 1f, 1f, 1, 0, 1f)
         } else {
-            pendingSoundId = soundId
+            pendingSoundIds.add(soundId)
         }
     }
 

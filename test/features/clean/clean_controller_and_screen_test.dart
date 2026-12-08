@@ -10,17 +10,20 @@ import 'package:relive/core/model/media_item.dart';
 import 'package:relive/core/model/relive_result.dart';
 import 'package:relive/core/platform/media_analysis_channel.dart';
 import 'package:relive/core/platform/media_library_channel.dart';
+import 'package:relive/core/preferences/preferences_service.dart';
 import 'package:relive/core/theme/app_theme.dart';
 import 'package:relive/core/ui/relive_thumbnail.dart';
 import 'package:relive/features/clean/clean_controller.dart';
 import 'package:relive/features/clean/clean_screen.dart';
 import 'package:relive/features/clean/model/clean_models.dart';
 import 'package:relive/l10n/app_localizations.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeMediaLibraryPlatform implements MediaLibraryPlatformService {
-  _FakeMediaLibraryPlatform(this.items);
+  _FakeMediaLibraryPlatform(this.items, {this.fetchDelay = Duration.zero});
 
   final List<MediaItem> items;
+  final Duration fetchDelay;
   final List<Uri> deletedUris = <Uri>[];
 
   @override
@@ -37,8 +40,12 @@ class _FakeMediaLibraryPlatform implements MediaLibraryPlatformService {
       const ReliveSuccess<String?>(null);
 
   @override
-  Future<ReliveResult<List<MediaItem>>> fetchAllMedia() async =>
-      ReliveSuccess<List<MediaItem>>(items);
+  Future<ReliveResult<List<MediaItem>>> fetchAllMedia() async {
+    if (fetchDelay > Duration.zero) {
+      await Future<void>.delayed(fetchDelay);
+    }
+    return ReliveSuccess<List<MediaItem>>(items);
+  }
 
   @override
   Future<ReliveResult<MediaItem>> loadExif(MediaItem item) async =>
@@ -153,7 +160,10 @@ MediaItem _photo({
 }
 
 void main() {
-  setUp(ReliveThumbnail.clearMemoryCache);
+  setUp(() {
+    ReliveThumbnail.clearMemoryCache();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
 
   test('computeCleanFindings clusters similar pairs and low quality reasons accurately',
       () {
@@ -319,6 +329,62 @@ void main() {
 
     expect(find.text('Small File'), findsOneWidget);
     expect(find.text('1 items'), findsOneWidget);
+
+    controller.dispose();
+    analysisService.dispose();
+    await analysisPlatform.dispose();
+  });
+
+  test('CleanController waits for in-flight refresh and syncs pendingTrash with preferences',
+      () async {
+    final prefs = await PreferencesService.create();
+    final items = <MediaItem>[
+      _photo(id: 21, dateAdded: 1000, size: 1024),
+      _photo(id: 22, dateAdded: 2000, size: 2048),
+    ];
+    final library = _FakeMediaLibraryPlatform(
+      items,
+      fetchDelay: const Duration(milliseconds: 40),
+    );
+    final repo = MediaRepository(library);
+    final analysisPlatform = _FakeMediaAnalysisPlatform(<int, MediaAnalysisResult>{});
+    final analysisService = MediaAnalysisService(analysisPlatform);
+    final fileOps = FileOperationService(
+      libraryService: library,
+      repository: repo,
+    );
+
+    final refreshFuture = repo.refresh();
+    final controller = CleanController(
+      mediaRepository: repo,
+      analysisService: analysisService,
+      fileOperationService: fileOps,
+      preferences: prefs,
+    );
+    await refreshFuture;
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+
+    expect(controller.state.lowQualityItems.length, equals(2));
+
+    controller.onLowQualitySwipe(
+      controller.state.lowQualityItems.first,
+      wasDeleted: true,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    expect(prefs.pendingTrashIds, contains(21));
+    expect(prefs.stats.trashed, equals(1));
+
+    controller.undoLastAction();
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    expect(prefs.pendingTrashIds, isNot(contains(21)));
+    expect(prefs.stats.trashed, equals(0));
+
+    await prefs.setPendingTrashIds(<int>{22});
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(
+      controller.state.lowQualityItems.map((e) => e.item.id).toList(),
+      equals(<int>[21]),
+    );
 
     controller.dispose();
     analysisService.dispose();

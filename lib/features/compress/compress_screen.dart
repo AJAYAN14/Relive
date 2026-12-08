@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/common/context_extensions.dart';
+import '../../core/preferences/preferences_service.dart';
 import '../../core/theme/app_design_tokens.dart';
 import '../../core/ui/relive_responsive_scaffold.dart';
 import 'compress_controller.dart';
@@ -14,6 +15,7 @@ class CompressScreen extends StatelessWidget {
   const CompressScreen({
     required this.controller,
     super.key,
+    this.preferences,
     this.isHapticsEnabled = true,
     required this.onBack,
   });
@@ -21,7 +23,10 @@ class CompressScreen extends StatelessWidget {
   /// 压缩模块控制器。
   final CompressController controller;
 
-  /// 是否允许触觉反馈。
+  /// 可选偏好服务；传入后实时读取触觉开关状态。
+  final PreferencesService? preferences;
+
+  /// 当未注入 [preferences] 时使用的默认触觉开关。
   final bool isHapticsEnabled;
 
   /// 返回上一页回调。
@@ -34,10 +39,16 @@ class CompressScreen extends StatelessWidget {
     final textTheme = context.textTheme;
     final tabDuration = AppMotion.resolveDuration(context, AppMotion.fast);
 
+    final listenable = preferences == null
+        ? controller
+        : Listenable.merge(<Listenable>[controller, preferences!]);
+
     return ListenableBuilder(
-      listenable: controller,
+      listenable: listenable,
       builder: (context, _) {
         final state = controller.state;
+        final effectiveHaptics =
+            preferences?.isHapticsEnabled ?? isHapticsEnabled;
         final isBusy = state.isImageCompressing || state.isVideoCompressing;
         final showingResult =
             (state.selectedTab == CompressTab.image &&
@@ -144,12 +155,12 @@ class CompressScreen extends StatelessWidget {
                     CompressTab.image => ImageCompressionSection(
                         controller: controller,
                         state: state,
-                        isHapticsEnabled: isHapticsEnabled,
+                        isHapticsEnabled: effectiveHaptics,
                       ),
                     CompressTab.video => VideoCompressionSection(
                         controller: controller,
                         state: state,
-                        isHapticsEnabled: isHapticsEnabled,
+                        isHapticsEnabled: effectiveHaptics,
                       ),
                   },
                 ),

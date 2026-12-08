@@ -62,7 +62,17 @@ void main() {
         10: <String>['Nice shot'],
       });
 
-      expect(notifications, equals(3));
+      expect(notifications, equals(5));
+
+      await service.batchUpdate(() async {
+        await service.setMuteVideos(false);
+        await service.setLikedIds(<int>{1, 2});
+        await service.setHapticsEnabled(false);
+      });
+      expect(notifications, equals(6));
+
+      await service.setMuteVideos(false);
+      expect(notifications, equals(6));
 
       final reloaded = PreferencesService(
         prefs,

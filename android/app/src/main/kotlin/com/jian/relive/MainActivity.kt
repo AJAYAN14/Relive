@@ -22,27 +22,52 @@ class MainActivity : FlutterActivity() {
     private var mediaProcessingBridge: MediaProcessingBridge? = null
     private var soundEffectBridge: SoundEffectBridge? = null
 
+    private var permissionsChannel: MethodChannel? = null
+    private var mediaLibraryChannel: MethodChannel? = null
+    private var mediaLibraryMotionChannel: EventChannel? = null
+    private var mediaAnalysisChannel: MethodChannel? = null
+    private var mediaAnalysisEventChannel: EventChannel? = null
+    private var mediaProcessingChannel: MethodChannel? = null
+    private var mediaProcessingEventChannel: EventChannel? = null
+    private var soundEffectChannel: MethodChannel? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
 
         permissionsBridge = PermissionsBridge(this).also { bridge ->
-            MethodChannel(messenger, PermissionsBridge.CHANNEL_NAME).setMethodCallHandler(bridge)
+            permissionsChannel = MethodChannel(messenger, PermissionsBridge.CHANNEL_NAME).apply {
+                setMethodCallHandler(bridge)
+            }
         }
         mediaLibraryBridge = MediaLibraryBridge(this).also { bridge ->
-            MethodChannel(messenger, MediaLibraryBridge.CHANNEL_NAME).setMethodCallHandler(bridge)
-            EventChannel(messenger, MediaLibraryBridge.MOTION_EVENT_CHANNEL_NAME).setStreamHandler(bridge)
+            mediaLibraryChannel = MethodChannel(messenger, MediaLibraryBridge.CHANNEL_NAME).apply {
+                setMethodCallHandler(bridge)
+            }
+            mediaLibraryMotionChannel = EventChannel(messenger, MediaLibraryBridge.MOTION_EVENT_CHANNEL_NAME).apply {
+                setStreamHandler(bridge)
+            }
         }
         mediaAnalysisBridge = MediaAnalysisBridge(applicationContext).also { bridge ->
-            MethodChannel(messenger, MediaAnalysisBridge.METHOD_CHANNEL_NAME).setMethodCallHandler(bridge)
-            EventChannel(messenger, MediaAnalysisBridge.EVENT_CHANNEL_NAME).setStreamHandler(bridge)
+            mediaAnalysisChannel = MethodChannel(messenger, MediaAnalysisBridge.METHOD_CHANNEL_NAME).apply {
+                setMethodCallHandler(bridge)
+            }
+            mediaAnalysisEventChannel = EventChannel(messenger, MediaAnalysisBridge.EVENT_CHANNEL_NAME).apply {
+                setStreamHandler(bridge)
+            }
         }
         mediaProcessingBridge = MediaProcessingBridge(applicationContext).also { bridge ->
-            MethodChannel(messenger, MediaProcessingBridge.METHOD_CHANNEL_NAME).setMethodCallHandler(bridge)
-            EventChannel(messenger, MediaProcessingBridge.EVENT_CHANNEL_NAME).setStreamHandler(bridge)
+            mediaProcessingChannel = MethodChannel(messenger, MediaProcessingBridge.METHOD_CHANNEL_NAME).apply {
+                setMethodCallHandler(bridge)
+            }
+            mediaProcessingEventChannel = EventChannel(messenger, MediaProcessingBridge.EVENT_CHANNEL_NAME).apply {
+                setStreamHandler(bridge)
+            }
         }
         soundEffectBridge = SoundEffectBridge(applicationContext).also { bridge ->
-            MethodChannel(messenger, SoundEffectBridge.CHANNEL_NAME).setMethodCallHandler(bridge)
+            soundEffectChannel = MethodChannel(messenger, SoundEffectBridge.CHANNEL_NAME).apply {
+                setMethodCallHandler(bridge)
+            }
         }
     }
 
@@ -68,6 +93,16 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        permissionsChannel?.setMethodCallHandler(null)
+        mediaLibraryChannel?.setMethodCallHandler(null)
+        mediaLibraryMotionChannel?.setStreamHandler(null)
+        mediaAnalysisChannel?.setMethodCallHandler(null)
+        mediaAnalysisEventChannel?.setStreamHandler(null)
+        mediaProcessingChannel?.setMethodCallHandler(null)
+        mediaProcessingEventChannel?.setStreamHandler(null)
+        soundEffectChannel?.setMethodCallHandler(null)
+
+        permissionsBridge?.dispose()
         mediaLibraryBridge?.dispose()
         mediaAnalysisBridge?.dispose()
         mediaProcessingBridge?.dispose()

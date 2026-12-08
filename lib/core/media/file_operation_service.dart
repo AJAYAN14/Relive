@@ -8,13 +8,15 @@ import 'media_repository.dart';
 /// 媒体文件物理操作与分享服务。
 class FileOperationService {
   /// 创建文件操作服务实例。
-  const FileOperationService({
+  FileOperationService({
     required this._libraryService,
     required this._repository,
   });
 
   final MediaLibraryPlatformService _libraryService;
   final MediaRepository _repository;
+  final Map<int, Future<ReliveResult<String?>>> _inFlightExtractions =
+      <int, Future<ReliveResult<String?>>>{};
 
   /// 将媒体批量移动至目标相册或目录。
   Future<ReliveResult<bool>> moveMedia({
@@ -43,12 +45,28 @@ class FileOperationService {
     if (items.isEmpty) {
       return const ReliveSuccess<bool>(true);
     }
+    final seenUris = <String>{};
+    final targetUris = <Uri>[];
+    final removedIds = <int>{};
+    for (final item in items) {
+      removedIds.add(item.id);
+      if (seenUris.add(item.uri.toString())) {
+        targetUris.add(item.uri);
+      }
+      final liveVideoUri = item.livePhotoVideoUri;
+      if (liveVideoUri != null && seenUris.add(liveVideoUri.toString())) {
+        targetUris.add(liveVideoUri);
+      }
+      if (item.livePhotoVideoId != null) {
+        removedIds.add(item.livePhotoVideoId!);
+      }
+    }
     final result = await _libraryService.deleteMedia(
-      uris: items.map((e) => e.uri).toList(growable: false),
+      uris: targetUris,
       moveToTrash: moveToTrash,
     );
     if (result case ReliveSuccess<bool>(value: true)) {
-      _repository.removeMediaItems(items.map((e) => e.id).toSet());
+      _repository.removeMediaItems(removedIds);
     }
     return result;
   }
@@ -60,7 +78,47 @@ class FileOperationService {
 
   /// 提取并返回实况/动态照片关联视频的本地文件路径。
   Future<ReliveResult<String?>> extractMotionPhotoVideo(MediaItem item) {
-    return _libraryService.extractMotionPhotoVideo(item);
+    final existing = _inFlightExtractions[item.id];
+    if (existing != null) {
+      return existing;
+    }
+    final future = _libraryService.extractMotionPhotoVideo(item);
+    _inFlightExtractions[item.id] = future;
+    future.whenComplete(() {
+      if (identical(_inFlightExtractions[item.id], future)) {
+        _inFlightExtractions.remove(item.id);
+      }
+    });
+    return future;
+  }
+
+  /// 解析可供播放器直接播放的媒体视频路径（支持实况照片提取与回退）。
+  Future<String?> resolvePlayableVideo(MediaItem item) async {
+    if (item.isLivePhoto) {
+      final extracted = await extractMotionPhotoVideo(item);
+      if (extracted case ReliveSuccess<String?>(:final value)) {
+        if (value != null && value.isNotEmpty) {
+          return value;
+        }
+      }
+      if (item.livePhotoVideoUri != null) {
+        final fallback = await resolvePlayableVideoUri(item.livePhotoVideoUri!);
+        if (fallback case ReliveSuccess<String?>(:final value)) {
+          if (value != null && value.isNotEmpty) {
+            return value;
+          }
+        }
+      }
+      return null;
+    }
+    if (item.isVideo) {
+      final resolved = await resolvePlayableVideoUri(item.uri);
+      return switch (resolved) {
+        ReliveSuccess<String?>(:final value) => value,
+        ReliveFailure<String?>() => null,
+      };
+    }
+    return null;
   }
 
   /// 将媒体 URI 解析为播放器可直接播放的路径或内容地址。

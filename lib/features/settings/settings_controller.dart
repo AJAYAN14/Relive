@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../core/l10n/app_language.dart';
+import '../../core/media/media_repository.dart';
 import '../../core/preferences/preferences_service.dart';
 
 /// 设置模块不可变界面状态。
@@ -113,11 +114,17 @@ class SettingsState {
 /// 设置模块状态控制器。
 class SettingsController extends ChangeNotifier {
   /// 创建设置控制器实例。
-  SettingsController(this._preferences) : _state = _readState(_preferences) {
+  SettingsController(
+    this._preferences, {
+    this.mediaRepository,
+  }) : _state = _readState(_preferences) {
     _preferences.addListener(_onPreferencesChanged);
   }
 
   final PreferencesService _preferences;
+
+  /// 可选共享媒体仓库，用于在全局释放已保留照片时剔除配对副 ID 重复扣减。
+  final MediaRepository? mediaRepository;
   SettingsState _state;
 
   /// 当前只读设置状态。
@@ -206,11 +213,23 @@ class SettingsController extends ChangeNotifier {
     await _preferences.setAvatarType(type);
   }
 
-  /// 更新应用显示语言。
+  /// 更新应用显示语言；当切换为阿拉伯语时同步规范助手头像。
   Future<void> setLanguage(AppLanguage language) async {
-    _state = _state.copyWith(language: language);
+    final shouldForceBoyAvatar =
+        language == AppLanguage.arabic && _state.avatarType != 'boy';
+    _state = _state.copyWith(
+      language: language,
+      avatarType: shouldForceBoyAvatar ? 'boy' : _state.avatarType,
+    );
     notifyListeners();
-    await _preferences.setLanguage(language);
+    if (shouldForceBoyAvatar) {
+      await _preferences.batchUpdate(() async {
+        await _preferences.setLanguage(language);
+        await _preferences.setAvatarType('boy');
+      });
+    } else {
+      await _preferences.setLanguage(language);
+    }
   }
 
   /// 标记首次启动引导流程已完成。
@@ -240,15 +259,24 @@ class SettingsController extends ChangeNotifier {
       return;
     }
 
-    processed.removeAll(toRemove);
-    await _preferences.setProcessedIds(processed);
+    var decrementCount = toRemove.length;
+    final repo = mediaRepository;
+    if (repo != null && repo.isInitialLoaded) {
+      final primaryReleaseCount =
+          toRemove.where((id) => repo.findMediaItem(id) != null).length;
+      decrementCount = primaryReleaseCount;
+    }
 
+    processed.removeAll(toRemove);
     final stats = _preferences.stats;
     final updatedStats = stats.copyWith(
-      processed: (stats.processed - toRemove.length).clamp(0, stats.processed),
-      skipped: (stats.skipped - toRemove.length).clamp(0, stats.skipped),
+      processed: (stats.processed - decrementCount).clamp(0, stats.processed),
+      skipped: (stats.skipped - decrementCount).clamp(0, stats.skipped),
     );
-    await _preferences.setStats(updatedStats);
+    await _preferences.batchUpdate(() async {
+      await _preferences.setProcessedIds(processed);
+      await _preferences.setStats(updatedStats);
+    });
   }
 
   @override

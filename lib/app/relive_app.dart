@@ -54,7 +54,10 @@ class _ReliveAppState extends State<ReliveApp> {
     super.initState();
     final deps = widget.dependencies;
     if (deps != null) {
-      _settingsController = SettingsController(deps.preferences);
+      _settingsController = SettingsController(
+        deps.preferences,
+        mediaRepository: deps.mediaRepository,
+      );
       _statsController = StatsController(
         mediaRepository: deps.mediaRepository,
         preferences: deps.preferences,

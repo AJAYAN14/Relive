@@ -28,7 +28,9 @@ class MediaRepository extends ChangeNotifier {
   List<MediaItem> _items = const <MediaItem>[];
   bool _isInitialLoaded = false;
   bool _isLoading = false;
+  bool _isDisposed = false;
   ReliveException? _lastError;
+  Future<ReliveResult<List<MediaItem>>>? _inFlightRefresh;
 
   /// 当前已加载的不可变媒体列表视图。
   List<MediaItem> get items => List<MediaItem>.unmodifiable(_items);
@@ -42,28 +44,46 @@ class MediaRepository extends ChangeNotifier {
   /// 最近一次加载失败时的异常信息。
   ReliveException? get lastError => _lastError;
 
-  /// 从平台媒体库异步刷新全部媒体数据。
-  Future<ReliveResult<List<MediaItem>>> refresh() async {
-    if (_isLoading) {
-      return ReliveSuccess<List<MediaItem>>(items);
+  /// 从平台媒体库异步刷新全部媒体数据；并发调用时复用进行中的刷新任务。
+  Future<ReliveResult<List<MediaItem>>> refresh() {
+    final inFlight = _inFlightRefresh;
+    if (inFlight != null) {
+      return inFlight;
     }
+    final future = _performRefresh();
+    _inFlightRefresh = future;
+    return future;
+  }
+
+  Future<ReliveResult<List<MediaItem>>> _performRefresh() async {
     _isLoading = true;
     _lastError = null;
-    notifyListeners();
+    if (!_isDisposed) {
+      notifyListeners();
+    }
 
-    final result = await _libraryService.fetchAllMedia();
-    _isLoading = false;
-    _isInitialLoaded = true;
+    try {
+      final result = await _libraryService.fetchAllMedia();
+      _isLoading = false;
+      _isInitialLoaded = true;
 
-    switch (result) {
-      case ReliveSuccess<List<MediaItem>>(:final value):
-        _items = List<MediaItem>.unmodifiable(_applyDiscoveredLiveIds(value));
-        notifyListeners();
-        return ReliveSuccess<List<MediaItem>>(items);
-      case ReliveFailure<List<MediaItem>>(:final exception):
-        _lastError = exception;
-        notifyListeners();
-        return ReliveFailure<List<MediaItem>>(exception);
+      switch (result) {
+        case ReliveSuccess<List<MediaItem>>(:final value):
+          _items = List<MediaItem>.unmodifiable(_applyDiscoveredLiveIds(value));
+          if (!_isDisposed) {
+            notifyListeners();
+          }
+          return ReliveSuccess<List<MediaItem>>(items);
+        case ReliveFailure<List<MediaItem>>(:final exception):
+          _lastError = exception;
+          if (!_isDisposed) {
+            notifyListeners();
+          }
+          return ReliveFailure<List<MediaItem>>(exception);
+      }
+    } finally {
+      _inFlightRefresh = null;
+      _isLoading = false;
     }
   }
 
@@ -151,6 +171,7 @@ class MediaRepository extends ChangeNotifier {
 
   @override
   void dispose() {
+    _isDisposed = true;
     unawaited(_motionPhotoSubscription?.cancel());
     super.dispose();
   }

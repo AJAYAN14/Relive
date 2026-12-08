@@ -81,6 +81,7 @@ class _FakeMediaProcessingPlatform implements MediaProcessingPlatformService {
       StreamController<CompressionProgressEvent>.broadcast();
   final List<int> compressedImageIds = <int>[];
   final List<int> compressedVideoIds = <int>[];
+  final Set<int> failImageIds = <int>{};
 
   @override
   Future<ReliveResult<CompressedMediaOutput>> compressImage({
@@ -89,6 +90,11 @@ class _FakeMediaProcessingPlatform implements MediaProcessingPlatformService {
     required int quality,
   }) async {
     compressedImageIds.add(item.id);
+    if (failImageIds.contains(item.id)) {
+      return const ReliveFailure<CompressedMediaOutput>(
+        ReliveException(code: 'encode_failed', message: 'failed'),
+      );
+    }
     _controller.add(
       CompressionProgressEvent(mediaId: item.id, kind: 'image', progress: 0.5),
     );
@@ -329,6 +335,65 @@ void main() {
     await tester.tap(find.text('Video'));
     await tester.pumpAndSettle();
     expect(find.text('VID_2.mp4'), findsOneWidget);
+
+    controller.dispose();
+    await processingPlatform.dispose();
+  });
+
+  test(
+      'CompressController restores only remaining resume ids and respects reselection',
+      () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final prefs = await SharedPreferences.getInstance();
+    final preferences = PreferencesService(
+      prefs,
+      platformLocale: const Locale('en'),
+    );
+    await preferences.setImageCompressResume(
+      const CompressionResumeState(
+        queueIds: <int>[1, 2],
+        doneIds: <int>[1],
+      ),
+    );
+
+    final items = <MediaItem>[
+      _media(id: 1, type: 'photo', size: 6 * 1024 * 1024, date: DateTime(2026, 4, 1)),
+      _media(id: 2, type: 'photo', size: 6 * 1024 * 1024, date: DateTime(2026, 4, 2)),
+      _media(id: 3, type: 'photo', size: 6 * 1024 * 1024, date: DateTime(2026, 4, 3)),
+    ];
+    final library = _FakeMediaLibraryPlatform(items);
+    final repo = MediaRepository(library);
+    final processingPlatform = _FakeMediaProcessingPlatform()..failImageIds.add(2);
+    final processingService = MediaProcessingService(processingPlatform);
+    final fileOps = FileOperationService(
+      libraryService: library,
+      repository: repo,
+    );
+
+    final controller = CompressController(
+      mediaRepository: repo,
+      fileOperationService: fileOps,
+      processingService: processingService,
+      preferences: preferences,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    expect(controller.state.imageSelectedIds, equals(<int>{2}));
+
+    controller.setImageSelection(<int>{2, 3});
+    await controller.startImageCompression();
+
+    expect(processingPlatform.compressedImageIds, equals(<int>[2, 3]));
+    expect(controller.state.hasImageError, isTrue);
+    expect(controller.state.imageSelectedIds, equals(<int>{2}));
+    expect(preferences.imageCompressResume.queueIds, equals(<int>[2, 3]));
+    expect(preferences.imageCompressResume.doneIds, equals(<int>[3]));
+
+    processingPlatform.failImageIds.remove(2);
+    await controller.startImageCompression();
+    expect(processingPlatform.compressedImageIds, equals(<int>[2, 3, 2]));
+    expect(preferences.imageCompressResume.queueIds, isEmpty);
+    expect(controller.state.imageSelectedIds, isEmpty);
 
     controller.dispose();
     await processingPlatform.dispose();

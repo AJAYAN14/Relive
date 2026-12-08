@@ -26,9 +26,9 @@ class CompressController extends ChangeNotifier {
     _state = CompressState(
       imageThresholdMb: preferences.imageCompressThresholdMb.clamp(3, 10),
       imageQualityKey: preferences.imageCompressQualityKey,
-      imageSelectedIds: Set<int>.unmodifiable(initialImageResume.queueIds),
+      imageSelectedIds: _restorePendingSelection(initialImageResume),
       videoBitrateKey: preferences.videoCompressBitrateKey,
-      videoSelectedIds: Set<int>.unmodifiable(initialVideoResume.queueIds),
+      videoSelectedIds: _restorePendingSelection(initialVideoResume),
     );
     mediaRepository.addListener(_onMediaChanged);
     _progressSubscription = processingService.progressStream.listen(
@@ -234,31 +234,24 @@ class CompressController extends ChangeNotifier {
     notifyListeners();
 
     final visiblePhotos = _state.visiblePhotos;
-    final visibleIdSet = visiblePhotos.map((item) => item.id).toSet();
-    final resumeState = preferences.imageCompressResume;
-    final pendingQueue =
-        resumeState.queueIds.where(visibleIdSet.contains).toList();
-    final pendingSet = pendingQueue.toSet();
-    final selectionQueue = visiblePhotos
-        .where((item) => _state.imageSelectedIds.contains(item.id))
-        .map((item) => item.id)
-        .toList();
-    final selectionSet = selectionQueue.toSet();
-
-    final usePending = pendingQueue.isNotEmpty &&
-        (selectionSet.isEmpty || selectionSet.intersection(pendingSet).isNotEmpty);
-    final queueIds = usePending ? pendingQueue : selectionQueue;
+    final plan = _resolveBatchPlan(
+      visibleItems: visiblePhotos,
+      selectedIds: _state.imageSelectedIds,
+      resumeState: preferences.imageCompressResume,
+    );
+    final queueIds = plan.queueIds;
     if (queueIds.isEmpty) {
       _state = _state.copyWith(isImageCompressing: false);
       notifyListeners();
       return;
     }
 
-    final doneSet = usePending
-        ? resumeState.doneIds.where(queueIds.contains).toSet()
-        : <int>{};
+    final doneSet = plan.doneSet;
     await preferences.setImageCompressResume(
-      CompressionResumeState(queueIds: queueIds, doneIds: doneSet.toList()),
+      CompressionResumeState(
+        queueIds: queueIds,
+        doneIds: doneSet.toList(growable: false),
+      ),
     );
 
     final itemMap = <int, MediaItem>{
@@ -311,7 +304,7 @@ class CompressController extends ChangeNotifier {
           await preferences.setImageCompressResume(
             CompressionResumeState(
               queueIds: queueIds,
-              doneIds: doneSet.toList(),
+              doneIds: doneSet.toList(growable: false),
             ),
           );
           successResults.add(
@@ -337,35 +330,26 @@ class CompressController extends ChangeNotifier {
     _activeBatchDoneCount = 0;
     _activeBatchTotalCount = 0;
 
-    if (doneSet.length == queueIds.length) {
+    if (doneSet.containsAll(queueIds)) {
       await preferences.setImageCompressResume(const CompressionResumeState());
+    } else {
+      await preferences.setImageCompressResume(
+        CompressionResumeState(
+          queueIds: queueIds,
+          doneIds: doneSet.where(queueIds.contains).toList(growable: false),
+        ),
+      );
     }
 
     var nextSelected = _state.imageSelectedIds;
     CompressionSummary? summary;
     if (successResults.isNotEmpty) {
-      var totalOriginal = 0;
-      var totalOutput = 0;
-      for (final item in successResults) {
-        totalOriginal += item.originalSize;
-        totalOutput += item.outputSize;
-      }
-      final savedBytes = (totalOriginal - totalOutput).clamp(0, totalOriginal);
-      if (savedBytes > 0) {
-        final currentStats = preferences.stats;
-        await preferences.setStats(
-          currentStats.copyWith(savedSize: currentStats.savedSize + savedBytes),
-        );
-      }
-      summary = CompressionSummary(
-        items: List<CompressionSummaryItem>.unmodifiable(successResults),
-        totalOriginal: totalOriginal,
-        totalOutput: totalOutput,
-      );
+      summary = await _finalizeSuccessSummary(successResults);
       final doneIds = successResults.map((e) => e.id).toSet();
       nextSelected = Set<int>.unmodifiable(
         _state.imageSelectedIds.where((id) => !doneIds.contains(id)),
       );
+      unawaited(mediaRepository.refresh());
     }
 
     _state = _state.copyWith(
@@ -395,6 +379,10 @@ class CompressController extends ChangeNotifier {
 
     if (result case ReliveSuccess<bool>(value: true)) {
       final deletedIds = items.map((e) => e.id).toSet();
+      await _pruneResumeAfterDeletion(deletedIds, isVideo: false);
+      if (_isDisposed) {
+        return;
+      }
       _state = _state.copyWith(
         isDeleting: false,
         imageRemovedIds: Set<int>.unmodifiable(
@@ -474,31 +462,24 @@ class CompressController extends ChangeNotifier {
 
     final visibleItems =
         _state.visibleVideos.map((entry) => entry.item).toList(growable: false);
-    final visibleIdSet = visibleItems.map((item) => item.id).toSet();
-    final resumeState = preferences.videoCompressResume;
-    final pendingQueue =
-        resumeState.queueIds.where(visibleIdSet.contains).toList();
-    final pendingSet = pendingQueue.toSet();
-    final selectionQueue = visibleItems
-        .where((item) => _state.videoSelectedIds.contains(item.id))
-        .map((item) => item.id)
-        .toList();
-    final selectionSet = selectionQueue.toSet();
-
-    final usePending = pendingQueue.isNotEmpty &&
-        (selectionSet.isEmpty || selectionSet.intersection(pendingSet).isNotEmpty);
-    final queueIds = usePending ? pendingQueue : selectionQueue;
+    final plan = _resolveBatchPlan(
+      visibleItems: visibleItems,
+      selectedIds: _state.videoSelectedIds,
+      resumeState: preferences.videoCompressResume,
+    );
+    final queueIds = plan.queueIds;
     if (queueIds.isEmpty) {
       _state = _state.copyWith(isVideoCompressing: false);
       notifyListeners();
       return;
     }
 
-    final doneSet = usePending
-        ? resumeState.doneIds.where(queueIds.contains).toSet()
-        : <int>{};
+    final doneSet = plan.doneSet;
     await preferences.setVideoCompressResume(
-      CompressionResumeState(queueIds: queueIds, doneIds: doneSet.toList()),
+      CompressionResumeState(
+        queueIds: queueIds,
+        doneIds: doneSet.toList(growable: false),
+      ),
     );
 
     final itemMap = <int, MediaItem>{
@@ -570,7 +551,7 @@ class CompressController extends ChangeNotifier {
           await preferences.setVideoCompressResume(
             CompressionResumeState(
               queueIds: queueIds,
-              doneIds: doneSet.toList(),
+              doneIds: doneSet.toList(growable: false),
             ),
           );
           successResults.add(
@@ -596,35 +577,26 @@ class CompressController extends ChangeNotifier {
     _activeBatchDoneCount = 0;
     _activeBatchTotalCount = 0;
 
-    if (doneSet.length == queueIds.length) {
+    if (doneSet.containsAll(queueIds)) {
       await preferences.setVideoCompressResume(const CompressionResumeState());
+    } else {
+      await preferences.setVideoCompressResume(
+        CompressionResumeState(
+          queueIds: queueIds,
+          doneIds: doneSet.where(queueIds.contains).toList(growable: false),
+        ),
+      );
     }
 
     var nextSelected = _state.videoSelectedIds;
     CompressionSummary? summary;
     if (successResults.isNotEmpty) {
-      var totalOriginal = 0;
-      var totalOutput = 0;
-      for (final item in successResults) {
-        totalOriginal += item.originalSize;
-        totalOutput += item.outputSize;
-      }
-      final savedBytes = (totalOriginal - totalOutput).clamp(0, totalOriginal);
-      if (savedBytes > 0) {
-        final currentStats = preferences.stats;
-        await preferences.setStats(
-          currentStats.copyWith(savedSize: currentStats.savedSize + savedBytes),
-        );
-      }
-      summary = CompressionSummary(
-        items: List<CompressionSummaryItem>.unmodifiable(successResults),
-        totalOriginal: totalOriginal,
-        totalOutput: totalOutput,
-      );
+      summary = await _finalizeSuccessSummary(successResults);
       final doneIds = successResults.map((e) => e.id).toSet();
       nextSelected = Set<int>.unmodifiable(
         _state.videoSelectedIds.where((id) => !doneIds.contains(id)),
       );
+      unawaited(mediaRepository.refresh());
     }
 
     _state = _state.copyWith(
@@ -654,6 +626,10 @@ class CompressController extends ChangeNotifier {
 
     if (result case ReliveSuccess<bool>(value: true)) {
       final deletedIds = items.map((e) => e.id).toSet();
+      await _pruneResumeAfterDeletion(deletedIds, isVideo: true);
+      if (_isDisposed) {
+        return;
+      }
       _state = _state.copyWith(
         isDeleting: false,
         videoRemovedIds: Set<int>.unmodifiable(
@@ -848,13 +824,114 @@ class CompressController extends ChangeNotifier {
       );
     }).toList(growable: false);
 
+    final validMediaIds = allItems.map((e) => e.id).toSet();
+    final nextImageSelected = mediaRepository.isInitialLoaded
+        ? Set<int>.unmodifiable(
+            _state.imageSelectedIds.where(validMediaIds.contains),
+          )
+        : _state.imageSelectedIds;
+    final nextVideoSelected = mediaRepository.isInitialLoaded
+        ? Set<int>.unmodifiable(
+            _state.videoSelectedIds.where(validMediaIds.contains),
+          )
+        : _state.videoSelectedIds;
+
     _state = _state.copyWith(
       visiblePhotos: List<MediaItem>.unmodifiable(visiblePhotos),
       imageMonthGroups: List<ImageMonthGroup>.unmodifiable(imageMonthGroups),
       visibleVideos: List<VisibleVideoEntry>.unmodifiable(visibleVideos),
+      imageSelectedIds: nextImageSelected,
+      videoSelectedIds: nextVideoSelected,
     );
     if (notify) {
       notifyListeners();
+    }
+  }
+
+  static Set<int> _restorePendingSelection(CompressionResumeState resume) {
+    final doneSet = resume.doneIds.toSet();
+    return Set<int>.unmodifiable(
+      resume.queueIds.where((id) => !doneSet.contains(id)),
+    );
+  }
+
+  ({List<int> queueIds, Set<int> doneSet}) _resolveBatchPlan({
+    required List<MediaItem> visibleItems,
+    required Set<int> selectedIds,
+    required CompressionResumeState resumeState,
+  }) {
+    final visibleIdSet = visibleItems.map((item) => item.id).toSet();
+    final seenSelection = <int>{};
+    final selectionQueue = <int>[
+      for (final item in visibleItems)
+        if (selectedIds.contains(item.id) && seenSelection.add(item.id)) item.id,
+    ];
+
+    final seenSaved = <int>{};
+    final savedQueue = <int>[
+      for (final id in resumeState.queueIds)
+        if (visibleIdSet.contains(id) && seenSaved.add(id)) id,
+    ];
+    final savedDoneSet = resumeState.doneIds.where(seenSaved.contains).toSet();
+    final savedRemainingSet =
+        savedQueue.where((id) => !savedDoneSet.contains(id)).toSet();
+
+    final matchesPendingRemaining = savedRemainingSet.isNotEmpty &&
+        selectionQueue.length == savedRemainingSet.length &&
+        selectionQueue.toSet().containsAll(savedRemainingSet);
+
+    if (matchesPendingRemaining) {
+      return (queueIds: savedQueue, doneSet: savedDoneSet);
+    }
+    return (queueIds: selectionQueue, doneSet: <int>{});
+  }
+
+  Future<CompressionSummary> _finalizeSuccessSummary(
+    List<CompressionSummaryItem> successResults,
+  ) async {
+    var totalOriginal = 0;
+    var totalOutput = 0;
+    for (final item in successResults) {
+      totalOriginal += item.originalSize;
+      totalOutput += item.outputSize;
+    }
+    final savedBytes = (totalOriginal - totalOutput).clamp(0, totalOriginal);
+    if (savedBytes > 0) {
+      final currentStats = preferences.stats;
+      await preferences.setStats(
+        currentStats.copyWith(savedSize: currentStats.savedSize + savedBytes),
+      );
+    }
+    return CompressionSummary(
+      items: List<CompressionSummaryItem>.unmodifiable(successResults),
+      totalOriginal: totalOriginal,
+      totalOutput: totalOutput,
+    );
+  }
+
+  Future<void> _pruneResumeAfterDeletion(
+    Set<int> deletedIds, {
+    required bool isVideo,
+  }) async {
+    final current = isVideo
+        ? preferences.videoCompressResume
+        : preferences.imageCompressResume;
+    if (current.queueIds.isEmpty) {
+      return;
+    }
+    final nextQueue = current.queueIds
+        .where((id) => !deletedIds.contains(id))
+        .toList(growable: false);
+    final nextDone = current.doneIds
+        .where((id) => nextQueue.contains(id))
+        .toList(growable: false);
+    final nextState = nextQueue.isEmpty || nextDone.length >= nextQueue.length
+        ? const CompressionResumeState()
+        : CompressionResumeState(queueIds: nextQueue, doneIds: nextDone);
+    if (isVideo) {
+      await preferences.setVideoCompressResume(nextState);
+    } else {
+      await preferences.setImageCompressResume(nextState);
     }
   }
 

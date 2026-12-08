@@ -80,6 +80,30 @@ class PreferencesService extends ChangeNotifier {
   CompressionResumeState? _videoCompressResume;
   AppLanguage? _language;
   Map<int, List<String>>? _comments;
+  int _batchDepth = 0;
+  bool _hasPendingNotification = false;
+
+  /// 将多项持久化写入合并为单次监听通知，避免联动模块高频重复重算。
+  Future<void> batchUpdate(Future<void> Function() action) async {
+    _batchDepth++;
+    try {
+      await action();
+    } finally {
+      _batchDepth--;
+      if (_batchDepth == 0 && _hasPendingNotification) {
+        _hasPendingNotification = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  void _notifyChange() {
+    if (_batchDepth > 0) {
+      _hasPendingNotification = true;
+      return;
+    }
+    notifyListeners();
+  }
 
   /// 整理统计信息。
   AppStats get stats {
@@ -94,7 +118,7 @@ class PreferencesService extends ChangeNotifier {
   Future<void> setStats(AppStats value) async {
     _stats = value;
     await _prefs.setString(_keyStats, jsonEncode(value.toJson()));
-    notifyListeners();
+    _notifyChange();
   }
 
   /// 清除统计内存缓存以强制从磁盘重新读取。
@@ -109,8 +133,12 @@ class PreferencesService extends ChangeNotifier {
 
   /// 保存已处理媒体标识符集合。
   Future<void> setProcessedIds(Set<int> value) async {
+    if (setEquals(processedIds, value)) {
+      return;
+    }
     _processedIds = Set<int>.of(value);
     await _prefs.setString(_keyProcessedIds, jsonEncode(value.toList()));
+    _notifyChange();
   }
 
   /// 待确认回收站删除的媒体标识符集合。
@@ -120,8 +148,12 @@ class PreferencesService extends ChangeNotifier {
 
   /// 保存待确认回收站删除的媒体标识符集合。
   Future<void> setPendingTrashIds(Set<int> value) async {
+    if (setEquals(pendingTrashIds, value)) {
+      return;
+    }
     _pendingTrashIds = Set<int>.of(value);
     await _prefs.setString(_keyPendingTrash, jsonEncode(value.toList()));
+    _notifyChange();
   }
 
   /// 已收藏喜欢的媒体标识符集合。
@@ -131,8 +163,12 @@ class PreferencesService extends ChangeNotifier {
 
   /// 保存已收藏喜欢的媒体标识符集合。
   Future<void> setLikedIds(Set<int> value) async {
+    if (setEquals(likedIds, value)) {
+      return;
+    }
     _likedIds = Set<int>.of(value);
     await _prefs.setString(_keyLikedIds, jsonEncode(value.toList()));
+    _notifyChange();
   }
 
   /// 已移动归档的媒体标识符集合。
@@ -142,8 +178,12 @@ class PreferencesService extends ChangeNotifier {
 
   /// 保存已移动归档的媒体标识符集合。
   Future<void> setMovedIds(Set<int> value) async {
+    if (setEquals(movedIds, value)) {
+      return;
+    }
     _movedIds = Set<int>.of(value);
     await _prefs.setString(_keyMovedIds, jsonEncode(value.toList()));
+    _notifyChange();
   }
 
   /// 用户新建的自定义目录名称集合。
@@ -153,8 +193,12 @@ class PreferencesService extends ChangeNotifier {
 
   /// 保存用户新建的自定义目录名称集合。
   Future<void> setUserCreatedFolders(Set<String> value) async {
+    if (setEquals(userCreatedFolders, value)) {
+      return;
+    }
     _userCreatedFolders = Set<String>.of(value);
     await _prefs.setString(_keyUserCreatedFolders, jsonEncode(value.toList()));
+    _notifyChange();
   }
 
   /// 低质图像分析结果映射表（媒体标识 -> 判定原因）。
@@ -246,7 +290,11 @@ class PreferencesService extends ChangeNotifier {
 
   /// 设置弹幕展示开关。
   Future<void> setDanmakuEnabled(bool value) async {
+    if (isDanmakuEnabled == value) {
+      return;
+    }
     await _prefs.setBool(_keyDanmakuEnabled, value);
+    _notifyChange();
   }
 
   /// 视频压缩码率预设键。
@@ -338,7 +386,7 @@ class PreferencesService extends ChangeNotifier {
   Future<void> setLanguage(AppLanguage value) async {
     _language = value;
     await _prefs.setString(_keyLanguageCode, value.code);
-    notifyListeners();
+    _notifyChange();
   }
 
   /// 是否默认静音播放视频。
@@ -346,7 +394,11 @@ class PreferencesService extends ChangeNotifier {
 
   /// 设置默认静音播放视频。
   Future<void> setMuteVideos(bool value) async {
+    if (muteVideos == value) {
+      return;
+    }
     await _prefs.setBool(_keyMuteVideos, value);
+    _notifyChange();
   }
 
   /// 是否启用交互音效。
@@ -355,7 +407,11 @@ class PreferencesService extends ChangeNotifier {
 
   /// 设置交互音效开关。
   Future<void> setSoundEffectsEnabled(bool value) async {
+    if (isSoundEffectsEnabled == value) {
+      return;
+    }
     await _prefs.setBool(_keySoundEffectsEnabled, value);
+    _notifyChange();
   }
 
   /// 是否启用触觉反馈。
@@ -363,7 +419,11 @@ class PreferencesService extends ChangeNotifier {
 
   /// 设置触觉反馈开关。
   Future<void> setHapticsEnabled(bool value) async {
+    if (isHapticsEnabled == value) {
+      return;
+    }
     await _prefs.setBool(_keyHapticsEnabled, value);
+    _notifyChange();
   }
 
   /// 是否启用深色主题。
@@ -372,7 +432,7 @@ class PreferencesService extends ChangeNotifier {
   /// 设置深色主题开关并通知全局界面刷新。
   Future<void> setDarkThemeEnabled(bool value) async {
     await _prefs.setBool(_keyDarkThemeEnabled, value);
-    notifyListeners();
+    _notifyChange();
   }
 
   /// 助手头像风格标识（"girl" 或 "boy"）。
@@ -380,7 +440,11 @@ class PreferencesService extends ChangeNotifier {
 
   /// 设置助手头像风格标识。
   Future<void> setAvatarType(String value) async {
+    if (avatarType == value) {
+      return;
+    }
     await _prefs.setString(_keyAvatarType, value);
+    _notifyChange();
   }
 
   /// 每次加载整理批次大小。
@@ -388,7 +452,11 @@ class PreferencesService extends ChangeNotifier {
 
   /// 设置整理批次大小。
   Future<void> setBatchSize(int value) async {
+    if (batchSize == value) {
+      return;
+    }
     await _prefs.setInt(_keyBatchSize, value);
+    _notifyChange();
   }
 
   /// 批次完成后是否自动连续加载下一批。
@@ -396,7 +464,11 @@ class PreferencesService extends ChangeNotifier {
 
   /// 设置批次自动连续模式。
   Future<void> setAutoAdvanceBatch(bool value) async {
+    if (autoAdvanceBatch == value) {
+      return;
+    }
     await _prefs.setBool(_keyAutoAdvanceBatch, value);
+    _notifyChange();
   }
 
   /// 整理队列排序方式（"random" 或 "time"）。
@@ -404,7 +476,11 @@ class PreferencesService extends ChangeNotifier {
 
   /// 设置整理队列排序方式。
   Future<void> setQueueOrder(String value) async {
+    if (queueOrder == value) {
+      return;
+    }
     await _prefs.setString(_keyQueueOrder, value);
+    _notifyChange();
   }
 
   /// 当前文件夹筛选条件。
@@ -412,7 +488,11 @@ class PreferencesService extends ChangeNotifier {
 
   /// 设置文件夹筛选条件。
   Future<void> setFilterFolder(String value) async {
+    if (filterFolder == value) {
+      return;
+    }
     await _prefs.setString(_keyFilterFolder, value);
+    _notifyChange();
   }
 
   /// 当前媒体类型筛选条件。
@@ -420,7 +500,11 @@ class PreferencesService extends ChangeNotifier {
 
   /// 设置媒体类型筛选条件。
   Future<void> setFilterType(String value) async {
+    if (filterType == value) {
+      return;
+    }
     await _prefs.setString(_keyFilterType, value);
+    _notifyChange();
   }
 
   /// 当前月份筛选条件。
@@ -428,7 +512,11 @@ class PreferencesService extends ChangeNotifier {
 
   /// 设置月份筛选条件。
   Future<void> setFilterMonth(String value) async {
+    if (filterMonth == value) {
+      return;
+    }
     await _prefs.setString(_keyFilterMonth, value);
+    _notifyChange();
   }
 
   /// 各媒体对应的随记与评论列表。
@@ -450,6 +538,7 @@ class PreferencesService extends ChangeNotifier {
         value.map((key, list) => MapEntry<String, dynamic>(key.toString(), list)),
       ),
     );
+    _notifyChange();
   }
 
   Set<int> _decodeIntSet(String key) {

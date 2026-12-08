@@ -50,6 +50,7 @@ class MediaProcessingBridge(
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val mainHandler = Handler(Looper.getMainLooper())
+    @Volatile
     private var eventSink: EventChannel.EventSink? = null
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -111,7 +112,6 @@ class MediaProcessingBridge(
                     return@launch
                 }
 
-                val outputSize = tempFile.length()
                 val outputUri = saveCompressedImage(tempFile, displayName, dateAdded, originalUri)
                 if (outputUri == null) {
                     withContext(Dispatchers.Main) {
@@ -119,6 +119,7 @@ class MediaProcessingBridge(
                     }
                     return@launch
                 }
+                val outputSize = queryUriSizeBytes(outputUri) ?: tempFile.length()
 
                 withContext(Dispatchers.Main) {
                     result.success(
@@ -216,39 +217,58 @@ class MediaProcessingBridge(
             inSampleSize = sampleSize
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        val bitmap = resolver.openInputStream(uri)?.use { stream ->
-            BitmapFactory.decodeStream(stream, null, decodeOptions)
-        } ?: return null
-
-        emitProgress(mediaId, "image", 0.3f)
-        val rotatedBitmap = rotateBitmapIfNeeded(uri, bitmap)
-        val scaledBitmap = if (rotatedBitmap.width > maxSizePx || rotatedBitmap.height > maxSizePx) {
-            val scale = maxSizePx.toFloat() / max(rotatedBitmap.width, rotatedBitmap.height).toFloat()
-            Bitmap.createScaledBitmap(
-                rotatedBitmap,
-                (rotatedBitmap.width * scale).roundToInt(),
-                (rotatedBitmap.height * scale).roundToInt(),
-                true
-            )
-        } else {
-            rotatedBitmap
-        }
-        emitProgress(mediaId, "image", 0.7f)
-
+        var bitmap: Bitmap? = null
+        var rotatedBitmap: Bitmap? = null
+        var scaledBitmap: Bitmap? = null
         val outputFile = File(context.cacheDir, "image_compress_${mediaId}_${System.currentTimeMillis()}.jpg")
-        FileOutputStream(outputFile).use { out ->
-            scaledBitmap.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(50, 95), out)
+        return try {
+            bitmap = resolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, decodeOptions)
+            } ?: return null
+
+            emitProgress(mediaId, "image", 0.3f)
+            rotatedBitmap = rotateBitmapIfNeeded(uri, bitmap)
+            scaledBitmap = if (maxSizePx in 1 until Int.MAX_VALUE &&
+                (rotatedBitmap.width > maxSizePx || rotatedBitmap.height > maxSizePx)
+            ) {
+                val scale = maxSizePx.toFloat() / max(rotatedBitmap.width, rotatedBitmap.height).toFloat()
+                Bitmap.createScaledBitmap(
+                    rotatedBitmap,
+                    (rotatedBitmap.width * scale).roundToInt().coerceAtLeast(1),
+                    (rotatedBitmap.height * scale).roundToInt().coerceAtLeast(1),
+                    true
+                )
+            } else {
+                rotatedBitmap
+            }
+            emitProgress(mediaId, "image", 0.7f)
+
+            FileOutputStream(outputFile).use { out ->
+                scaledBitmap.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(50, 95), out)
+            }
+
+            emitProgress(mediaId, "image", 1f)
+            outputFile
+        } catch (e: Exception) {
+            if (outputFile.exists()) {
+                outputFile.delete()
+            }
+            throw e
+        } finally {
+            if (scaledBitmap != null && scaledBitmap !== rotatedBitmap && scaledBitmap !== bitmap) {
+                scaledBitmap.recycle()
+            }
+            if (rotatedBitmap != null && rotatedBitmap !== bitmap) {
+                rotatedBitmap.recycle()
+            }
+            bitmap?.recycle()
         }
-
-        if (scaledBitmap != bitmap) scaledBitmap.recycle()
-        if (rotatedBitmap != bitmap && rotatedBitmap != scaledBitmap) rotatedBitmap.recycle()
-        bitmap.recycle()
-
-        emitProgress(mediaId, "image", 1f)
-        return outputFile
     }
 
     private fun calculateInSampleSize(width: Int, height: Int, maxSizePx: Int): Int {
+        if (maxSizePx <= 0 || maxSizePx >= Int.MAX_VALUE / 2) {
+            return 1
+        }
         var inSampleSize = 1
         if (height > maxSizePx || width > maxSizePx) {
             val halfHeight = height / 2
@@ -305,14 +325,16 @@ class MediaProcessingBridge(
         }
 
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
-        val outputStream = resolver.openOutputStream(uri)
-        if (outputStream == null) {
-            resolver.delete(uri, null, null)
+        try {
+            val outputStream = resolver.openOutputStream(uri)
+                ?: throw IllegalStateException("无法打开相册图片输出流")
+            outputStream.use { out ->
+                tempFile.inputStream().use { input -> input.copyTo(out) }
+            }
+        } catch (e: Exception) {
+            runCatching { resolver.delete(uri, null, null) }
+            Log.e(TAG, "写入压缩图片至 MediaStore 失败: ${e.message}", e)
             return null
-        }
-
-        outputStream.use { out ->
-            tempFile.inputStream().use { input -> input.copyTo(out) }
         }
 
         try {
@@ -422,10 +444,14 @@ class MediaProcessingBridge(
             }
 
             continuation.invokeOnCancellation {
-                transformer.removeListener(listener)
-                transformer.cancel()
-                progressJob.cancel()
-                outputFile.delete()
+                mainHandler.post {
+                    runCatching {
+                        transformer.removeListener(listener)
+                        transformer.cancel()
+                    }
+                    progressJob.cancel()
+                    outputFile.delete()
+                }
             }
         }
     }
@@ -456,14 +482,16 @@ class MediaProcessingBridge(
         }
 
         val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: return null
-        val outputStream = resolver.openOutputStream(uri)
-        if (outputStream == null) {
-            resolver.delete(uri, null, null)
+        try {
+            val outputStream = resolver.openOutputStream(uri)
+                ?: throw IllegalStateException("无法打开相册视频输出流")
+            outputStream.use { out ->
+                tempFile.inputStream().use { input -> input.copyTo(out) }
+            }
+        } catch (e: Exception) {
+            runCatching { resolver.delete(uri, null, null) }
+            Log.e(TAG, "写入压缩视频至 MediaStore 失败: ${e.message}", e)
             return null
-        }
-
-        outputStream.use { out ->
-            tempFile.inputStream().use { input -> input.copyTo(out) }
         }
 
         val pendingValues = ContentValues().apply {
@@ -471,6 +499,15 @@ class MediaProcessingBridge(
         }
         resolver.update(uri, pendingValues, null, null)
         return uri
+    }
+
+    private fun queryUriSizeBytes(uri: Uri): Long? {
+        return runCatching {
+            context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+                val len = afd.length
+                if (len > 0) len else null
+            }
+        }.getOrNull()
     }
 
     companion object {

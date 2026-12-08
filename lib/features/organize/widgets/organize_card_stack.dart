@@ -25,6 +25,7 @@ class OrganizeCardStack extends StatefulWidget {
     super.key,
     this.undoAnimationTarget,
     this.animationToken = 0,
+    this.isViewportActive = true,
     this.onDetail,
     this.onLongClick,
     this.onClearUndoAnimation,
@@ -43,6 +44,9 @@ class OrganizeCardStack extends StatefulWidget {
 
   /// 批次入场动画令牌。
   final int animationToken;
+
+  /// 当前卡片堆所在视口是否处于可见激活状态。
+  final bool isViewportActive;
 
   /// 左滑删除回调。
   final ValueChanged<MediaItem> onSwipeLeft;
@@ -204,6 +208,7 @@ class _OrganizeCardStackState extends State<OrganizeCardStack>
               item: item,
               stackIndex: index,
               isTopCard: isTopCard,
+              isViewportActive: widget.isViewportActive,
               isEntryAnimating: _isEntryAnimating,
               controller: widget.controller,
               undoAnimationTarget:
@@ -238,6 +243,7 @@ class _StackCardItem extends StatefulWidget {
     required this.item,
     required this.stackIndex,
     required this.isTopCard,
+    required this.isViewportActive,
     required this.isEntryAnimating,
     required this.controller,
     required this.onSwipeLeft,
@@ -254,6 +260,7 @@ class _StackCardItem extends StatefulWidget {
   final MediaItem item;
   final int stackIndex;
   final bool isTopCard;
+  final bool isViewportActive;
   final bool isEntryAnimating;
   final OrganizeController controller;
   final UndoAnimationTarget? undoAnimationTarget;
@@ -566,6 +573,7 @@ class _StackCardItemState extends State<_StackCardItem>
                       item: widget.item,
                       controller: widget.controller,
                       isTopCard: widget.isTopCard,
+                      isViewportActive: widget.isViewportActive,
                       isExpanded: _isExpanded,
                       onToggleExpand: () {
                         setState(() {

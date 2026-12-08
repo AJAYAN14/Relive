@@ -200,13 +200,23 @@ class OrganizeState {
     return ((batchTotalCount - queue.length) / batchTotalCount).clamp(0.0, 1.0);
   }
 
-  /// 待删除列表中的实际媒体条目集合。
+  /// 待删除列表中的实际媒体条目集合（过滤已被主实况照片关联隐藏的配对视频）。
   List<MediaItem> get pendingTrashItems {
     if (pendingTrashIds.isEmpty) {
       return const <MediaItem>[];
     }
+    final pairedVideoIds = <int>{};
+    for (final item in allMedia) {
+      if (pendingTrashIds.contains(item.id) && item.livePhotoVideoId != null) {
+        pairedVideoIds.add(item.livePhotoVideoId!);
+      }
+    }
     return allMedia
-        .where((item) => pendingTrashIds.contains(item.id))
+        .where(
+          (item) =>
+              pendingTrashIds.contains(item.id) &&
+              !pairedVideoIds.contains(item.id),
+        )
         .toList(growable: false);
   }
 

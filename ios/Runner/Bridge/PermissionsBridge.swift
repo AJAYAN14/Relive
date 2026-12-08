@@ -21,12 +21,19 @@ final class PermissionsBridge: NSObject {
       result(true)
     case "presentLimitedLibraryPicker":
       DispatchQueue.main.async {
-        guard let rootViewController = self.activeViewController() else {
+        guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .limited else {
+          result(nil)
+          return
+        }
+        guard let topController = self.activeViewController() else {
           result(FlutterError(code: "no_view_controller", message: "未找到可用视图控制器", details: nil))
           return
         }
-        PHPhotoLibrary.shared().presentLimitedLibraryPicker(from: rootViewController)
-        result(nil)
+        PHPhotoLibrary.shared().presentLimitedLibraryPicker(from: topController) { _ in
+          DispatchQueue.main.async {
+            result(nil)
+          }
+        }
       }
     case "openUrl":
       guard
@@ -61,6 +68,10 @@ final class PermissionsBridge: NSObject {
   private func activeViewController() -> UIViewController? {
     let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
     let keyWindow = scenes.flatMap { $0.windows }.first(where: { $0.isKeyWindow })
-    return keyWindow?.rootViewController
+    var top = keyWindow?.rootViewController
+    while let presented = top?.presentedViewController {
+      top = presented
+    }
+    return top
   }
 }

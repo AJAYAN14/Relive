@@ -100,22 +100,22 @@ class FeedController extends ChangeNotifier {
     if (item.livePhotoVideoId != null) {
       pendingTrash.add(item.livePhotoVideoId!);
     }
-    await preferences.setPendingTrashIds(pendingTrash);
-
     final processedIds = Set<int>.of(preferences.processedIds)..add(item.id);
     if (item.livePhotoVideoId != null) {
       processedIds.add(item.livePhotoVideoId!);
     }
-    await preferences.setProcessedIds(processedIds);
-
     final stats = preferences.stats;
-    await preferences.setStats(
-      stats.copyWith(
-        processed: stats.processed + 1,
-        trashed: stats.trashed + 1,
-        savedSize: stats.savedSize + item.size,
-      ),
-    );
+    await preferences.batchUpdate(() async {
+      await preferences.setPendingTrashIds(pendingTrash);
+      await preferences.setProcessedIds(processedIds);
+      await preferences.setStats(
+        stats.copyWith(
+          processed: stats.processed + 1,
+          trashed: stats.trashed + 1,
+          savedSize: stats.savedSize + item.size,
+        ),
+      );
+    });
     await soundEffectPlayer.playDelete();
     ReliveThumbnail.clearMemoryCache();
     _rebuildState();
@@ -199,33 +199,8 @@ class FeedController extends ChangeNotifier {
   }
 
   /// 解析当前媒体可直接用于播放器渲染的视频路径（实况提取动图流，视频解析实际地址）。
-  Future<String?> resolvePlayableVideo(MediaItem item) async {
-    if (item.isLivePhoto) {
-      final extracted = await fileOperationService.extractMotionPhotoVideo(item);
-      if (extracted case ReliveSuccess<String?>(:final value)) {
-        if (value != null && value.isNotEmpty) {
-          return value;
-        }
-      }
-      if (item.livePhotoVideoUri != null) {
-        final fallback = await fileOperationService.resolvePlayableVideoUri(
-          item.livePhotoVideoUri!,
-        );
-        if (fallback case ReliveSuccess<String?>(:final value)) {
-          return value;
-        }
-      }
-      return null;
-    }
-
-    if (item.isVideo) {
-      final resolved = await fileOperationService.resolvePlayableVideoUri(item.uri);
-      return switch (resolved) {
-        ReliveSuccess<String?>(:final value) => value,
-        ReliveFailure<String?>() => null,
-      };
-    }
-    return null;
+  Future<String?> resolvePlayableVideo(MediaItem item) {
+    return fileOperationService.resolvePlayableVideo(item);
   }
 
   /// 显式刷新当前状态（常用于从其它标签切换回时同步最新偏好集合）。

@@ -37,13 +37,23 @@ class DeleteReviewModal extends StatefulWidget {
   final Future<void> Function(List<MediaItem> selectedItems) onDeleteConfirmed;
 
   @override
-  State<DeleteReviewModal> createState() => _DeleteReviewModalState();
+  State<DeleteReviewModal> createState() => DeleteReviewModalState();
 }
 
-class _DeleteReviewModalState extends State<DeleteReviewModal> {
+/// 待清理废纸篓审查浮层状态（暴露预览关闭接口供系统返回键逐层回收）。
+class DeleteReviewModalState extends State<DeleteReviewModal> {
   late final Set<int> _selectedIds;
   bool _isDeleting = false;
   MediaItem? _previewItem;
+
+  /// 若当前正在全屏预览待删图片，则关闭预览并返回 true。
+  bool dismissPreviewIfOpen() {
+    if (_previewItem == null) {
+      return false;
+    }
+    setState(() => _previewItem = null);
+    return true;
+  }
 
   @override
   void initState() {

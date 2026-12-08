@@ -1,6 +1,7 @@
 package com.jian.relive.bridge
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ContentUris
 import android.content.ContentValues
@@ -27,9 +28,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
 /**
@@ -39,9 +43,17 @@ class MediaLibraryBridge(
     private val activity: Activity
 ) : MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
 
+    private data class PendingMoveTask(
+        val targets: List<Pair<Uri, String>>,
+        val result: MethodChannel.Result
+    )
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var pendingIntentResult: MethodChannel.Result? = null
+    private var pendingMoveTask: PendingMoveTask? = null
+
+    @Volatile
     private var motionEventSink: EventChannel.EventSink? = null
     private var motionScanJob: Job? = null
     private val pendingLiveIdsLock = Any()
@@ -81,6 +93,36 @@ class MediaLibraryBridge(
         if (requestCode != REQUEST_CODE_MEDIA_CONFIRM) {
             return false
         }
+        val moveTask = pendingMoveTask
+        if (moveTask != null) {
+            pendingMoveTask = null
+            if (resultCode != Activity.RESULT_OK) {
+                moveTask.result.success(false)
+                return true
+            }
+            scope.launch {
+                var allSucceeded = true
+                moveTask.targets.forEach { (uri, relativePath) ->
+                    try {
+                        val values = ContentValues().apply {
+                            put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+                        }
+                        val updatedRows = activity.contentResolver.update(uri, values, null, null)
+                        if (updatedRows <= 0) {
+                            allSucceeded = false
+                        }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "授权后更新 RELATIVE_PATH 失败: $uri, ${e.message}")
+                        allSucceeded = false
+                    }
+                }
+                withContext(Dispatchers.Main) {
+                    moveTask.result.success(allSucceeded)
+                }
+            }
+            return true
+        }
+
         val callback = pendingIntentResult
         pendingIntentResult = null
         callback?.success(resultCode == Activity.RESULT_OK)
@@ -99,6 +141,8 @@ class MediaLibraryBridge(
     fun dispose() {
         motionScanJob?.cancel()
         motionEventSink = null
+        pendingIntentResult = null
+        pendingMoveTask = null
         scope.cancel()
     }
 
@@ -325,7 +369,14 @@ class MediaLibraryBridge(
             pendingLivePhotoIds.clear()
         }
         mainHandler.post {
-            motionEventSink?.success(batch)
+            val sink = motionEventSink
+            if (sink != null) {
+                sink.success(batch)
+            } else {
+                synchronized(pendingLiveIdsLock) {
+                    pendingLivePhotoIds.addAll(batch)
+                }
+            }
         }
     }
 
@@ -487,31 +538,59 @@ class MediaLibraryBridge(
     private fun handleMoveMedia(call: MethodCall, result: MethodChannel.Result) {
         @Suppress("UNCHECKED_CAST")
         val items = call.argument<List<Map<String, Any?>>>("items") ?: emptyList()
-        val destinationFolder = call.argument<String>("destinationFolder") ?: ""
+        val destinationFolder = call.argument<String>("destinationFolder")?.trim().orEmpty()
         if (items.isEmpty()) {
             result.success(true)
+            return
+        }
+        if (destinationFolder.isEmpty()) {
+            result.error("invalid_args", "目标相册名称不能为空", null)
             return
         }
 
         scope.launch {
             try {
+                val existingBucketPath = findBucketRelativePath(destinationFolder)
+                val moveEntries = mutableListOf<Triple<Uri, String?, String>>()
+                items.forEach { itemMap ->
+                    val uriStr = itemMap["uri"] as? String ?: return@forEach
+                    val type = itemMap["type"] as? String ?: "photo"
+                    val targetRelativePath = resolveTargetRelativePath(
+                        folder = destinationFolder,
+                        isVideo = type == "video",
+                        existingBucketPath = existingBucketPath
+                    )
+                    moveEntries.add(Triple(Uri.parse(uriStr), itemMap["path"] as? String, targetRelativePath))
+
+                    val liveVideoUriStr = itemMap["livePhotoVideoUri"] as? String
+                    if (!liveVideoUriStr.isNullOrEmpty()) {
+                        moveEntries.add(Triple(Uri.parse(liveVideoUriStr), null, targetRelativePath))
+                    }
+                }
+
                 val hasManageStorage = Environment.isExternalStorageManager()
                 if (hasManageStorage) {
-                    val targetDir = File(Environment.getExternalStorageDirectory(), destinationFolder)
-                    if (!targetDir.exists()) {
-                        targetDir.mkdirs()
-                    }
-                    items.forEach { itemMap ->
-                        val uriStr = itemMap["uri"] as? String ?: return@forEach
-                        val uri = Uri.parse(uriStr)
-                        val sourcePath = getPathFromUri(uri) ?: (itemMap["path"] as? String)
+                    val pathsToScan = mutableListOf<String>()
+                    var movedAny = false
+                    moveEntries.forEach { (uri, fallbackPath, targetRelativePath) ->
+                        val targetDir = File(
+                            Environment.getExternalStorageDirectory(),
+                            targetRelativePath.trimEnd('/')
+                        )
+                        if (!targetDir.exists()) {
+                            targetDir.mkdirs()
+                        }
+                        val sourcePath = getPathFromUri(uri) ?: fallbackPath
                         if (!sourcePath.isNullOrEmpty()) {
                             val sourceFile = File(sourcePath)
-                            val destFile = File(targetDir, sourceFile.name)
                             if (sourceFile.exists()) {
-                                if (sourceFile.renameTo(destFile)) {
-                                    scanFiles(destFile.absolutePath, sourceFile.absolutePath)
-                                } else {
+                                val destFile = buildUniqueDestFile(targetDir, sourceFile.name)
+                                if (destFile.absolutePath == sourceFile.absolutePath) {
+                                    movedAny = true
+                                    return@forEach
+                                }
+                                var moved = sourceFile.renameTo(destFile)
+                                if (!moved) {
                                     sourceFile.inputStream().use { input ->
                                         destFile.outputStream().use { output ->
                                             input.copyTo(output)
@@ -519,41 +598,70 @@ class MediaLibraryBridge(
                                     }
                                     if (destFile.exists() && destFile.length() == sourceFile.length()) {
                                         sourceFile.delete()
-                                        scanFiles(destFile.absolutePath, sourceFile.absolutePath)
+                                        moved = true
                                     }
+                                }
+                                if (moved) {
+                                    movedAny = true
+                                    pathsToScan.add(destFile.absolutePath)
+                                    pathsToScan.add(sourceFile.absolutePath)
                                 }
                             }
                         }
                     }
+                    if (pathsToScan.isNotEmpty()) {
+                        scanFilesAndAwait(*pathsToScan.toTypedArray())
+                    }
                     withContext(Dispatchers.Main) {
-                        result.success(true)
+                        result.success(movedAny)
                     }
                     return@launch
                 }
 
-                val failedUris = mutableListOf<Uri>()
-                items.forEach { itemMap ->
-                    val uriStr = itemMap["uri"] as? String ?: return@forEach
-                    val uri = Uri.parse(uriStr)
+                val failedTargets = mutableListOf<Pair<Uri, String>>()
+                moveEntries.forEach { (uri, _, targetRelativePath) ->
                     try {
                         val values = ContentValues().apply {
-                            put(MediaStore.MediaColumns.RELATIVE_PATH, destinationFolder)
+                            put(MediaStore.MediaColumns.RELATIVE_PATH, targetRelativePath)
                         }
-                        activity.contentResolver.update(uri, values, null, null)
+                        val updated = activity.contentResolver.update(uri, values, null, null)
+                        if (updated <= 0) {
+                            failedTargets.add(uri to targetRelativePath)
+                        }
                     } catch (e: Exception) {
                         Log.w(TAG, "直接更新 RELATIVE_PATH 失败，转入写授权请求: ${e.message}")
-                        failedUris.add(uri)
+                        failedTargets.add(uri to targetRelativePath)
                     }
                 }
 
-                if (failedUris.isEmpty()) {
+                if (failedTargets.isEmpty()) {
                     withContext(Dispatchers.Main) {
                         result.success(true)
                     }
                 } else {
-                    val sender = MediaStore.createWriteRequest(activity.contentResolver, failedUris).intentSender
+                    val sender = MediaStore.createWriteRequest(
+                        activity.contentResolver,
+                        failedTargets.map { it.first }
+                    ).intentSender
                     withContext(Dispatchers.Main) {
-                        launchIntentSender(sender, result)
+                        if (pendingIntentResult != null || pendingMoveTask != null) {
+                            result.error("request_in_progress", "已有系统媒体确认框正在等待结果", null)
+                            return@withContext
+                        }
+                        pendingMoveTask = PendingMoveTask(failedTargets, result)
+                        try {
+                            activity.startIntentSenderForResult(
+                                sender,
+                                REQUEST_CODE_MEDIA_CONFIRM,
+                                null,
+                                0,
+                                0,
+                                0
+                            )
+                        } catch (e: Exception) {
+                            pendingMoveTask = null
+                            result.error("intent_sender_failed", e.message ?: "唤起系统确认弹窗失败", null)
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -576,16 +684,17 @@ class MediaLibraryBridge(
         val uris = uriStrings.map(Uri::parse)
         scope.launch {
             try {
-                if (Environment.isExternalStorageManager()) {
+                if (!moveToTrash && Environment.isExternalStorageManager()) {
+                    var deletedCount = 0
                     uris.forEach { uri ->
                         try {
-                            activity.contentResolver.delete(uri, null, null)
+                            deletedCount += activity.contentResolver.delete(uri, null, null)
                         } catch (e: Exception) {
                             Log.w(TAG, "删除单个 URI 失败: $uri, ${e.message}")
                         }
                     }
                     withContext(Dispatchers.Main) {
-                        result.success(true)
+                        result.success(deletedCount > 0)
                     }
                     return@launch
                 }
@@ -611,7 +720,7 @@ class MediaLibraryBridge(
         intentSender: android.content.IntentSender,
         result: MethodChannel.Result
     ) {
-        if (pendingIntentResult != null) {
+        if (pendingIntentResult != null || pendingMoveTask != null) {
             result.error("request_in_progress", "已有系统媒体确认框正在等待结果", null)
             return
         }
@@ -658,10 +767,13 @@ class MediaLibraryBridge(
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         val chooser = Intent.createChooser(intent, null)
-        if (intent.resolveActivity(activity.packageManager) != null) {
+        try {
             activity.startActivity(chooser)
+            result.success(null)
+        } catch (e: ActivityNotFoundException) {
+            Log.w(TAG, "未找到可处理系统分享的应用: ${e.message}")
+            result.error("share_unavailable", "没有可用于分享的应用", null)
         }
-        result.success(null)
     }
 
     private fun handleExtractMotionPhotoVideo(call: MethodCall, result: MethodChannel.Result) {
@@ -734,8 +846,82 @@ class MediaLibraryBridge(
         }
     }
 
-    private fun scanFiles(vararg paths: String) {
-        MediaScannerConnection.scanFile(activity.applicationContext, paths, null, null)
+    private fun findBucketRelativePath(folderName: String): String? {
+        return try {
+            val projection = arrayOf(MediaStore.MediaColumns.RELATIVE_PATH)
+            val selection = "${MediaStore.MediaColumns.BUCKET_DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.IS_TRASHED}=0"
+            activity.contentResolver.query(
+                MediaStore.Files.getContentUri("external"),
+                projection,
+                selection,
+                arrayOf(folderName),
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
+                    if (idx >= 0) cursor.getString(idx) else null
+                } else {
+                    null
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "查询相册相对路径失败: ${e.message}")
+            null
+        }
+    }
+
+    private fun resolveTargetRelativePath(
+        folder: String,
+        isVideo: Boolean,
+        existingBucketPath: String?
+    ): String {
+        val normalized = folder.trim().replace('\\', '/').trim('/')
+        if (normalized.isEmpty()) {
+            return if (isVideo) "Movies/Relive/" else "Pictures/Relive/"
+        }
+        val knownRoots = listOf("DCIM", "Pictures", "Movies", "Download", "Documents")
+        if (knownRoots.any { root ->
+                normalized.equals(root, ignoreCase = true) ||
+                    normalized.startsWith("$root/", ignoreCase = true)
+            }) {
+            return "$normalized/"
+        }
+        if (!existingBucketPath.isNullOrBlank()) {
+            val cleanExisting = existingBucketPath.replace('\\', '/').trim('/')
+            if (cleanExisting.isNotEmpty()) {
+                return "$cleanExisting/"
+            }
+        }
+        val baseRoot = if (isVideo) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES
+        return "$baseRoot/$normalized/"
+    }
+
+    private fun buildUniqueDestFile(targetDir: File, fileName: String): File {
+        var candidate = File(targetDir, fileName)
+        if (!candidate.exists()) {
+            return candidate
+        }
+        val base = fileName.substringBeforeLast('.', fileName)
+        val ext = fileName.substringAfterLast('.', "")
+        var index = 1
+        while (candidate.exists()) {
+            val nextName = if (ext.isEmpty()) "${base}_$index" else "${base}_$index.$ext"
+            candidate = File(targetDir, nextName)
+            index++
+        }
+        return candidate
+    }
+
+    private suspend fun scanFilesAndAwait(vararg paths: String) {
+        if (paths.isEmpty()) return
+        suspendCancellableCoroutine<Unit> { continuation ->
+            val remaining = AtomicInteger(paths.size)
+            MediaScannerConnection.scanFile(activity.applicationContext, paths, null) { _, _ ->
+                if (remaining.decrementAndGet() <= 0 && continuation.isActive) {
+                    continuation.resume(Unit)
+                }
+            }
+        }
     }
 
     private fun formatShutterSpeed(shutter: String): String {

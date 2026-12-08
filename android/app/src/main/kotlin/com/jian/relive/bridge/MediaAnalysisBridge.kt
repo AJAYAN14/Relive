@@ -7,7 +7,6 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.os.Process
 import android.util.Log
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -36,6 +35,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.sqrt
 
 /**
@@ -73,6 +73,8 @@ class MediaAnalysisBridge(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
     private val analysisCache = ConcurrentHashMap<Long, AnalysisEntry>()
+    private val failedIds = ConcurrentHashMap.newKeySet<Long>()
+    private val activeScanGeneration = AtomicLong(0L)
 
     @Volatile
     private var isCacheLoaded = false
@@ -81,6 +83,7 @@ class MediaAnalysisBridge(
     private var isScanning = false
 
     private var scanJob: Job? = null
+    @Volatile
     private var eventSink: EventChannel.EventSink? = null
     private var labelMap: Map<String, Map<String, String>>? = null
 
@@ -162,9 +165,9 @@ class MediaAnalysisBridge(
 
         scope.launch(Dispatchers.IO) {
             ensureLabelMapLoaded()
+            val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
             val labels = try {
                 val image = InputImage.fromFilePath(context, Uri.parse(uriStr))
-                val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
                 val rawLabels = labeler.process(image).await()
                 rawLabels.filter { it.confidence > 0.75f }
                     .take(3)
@@ -181,6 +184,8 @@ class MediaAnalysisBridge(
             } catch (e: Exception) {
                 Log.w(TAG, "图像标签识别失败: ${e.message}")
                 emptyList()
+            } finally {
+                runCatching { labeler.close() }
             }
 
             withContext(Dispatchers.Main) {
@@ -197,37 +202,42 @@ class MediaAnalysisBridge(
             return
         }
 
+        val myGeneration = activeScanGeneration.incrementAndGet()
         isScanning = true
         result.success(null)
 
-        scanJob = scope.launch {
-            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
-            var scanStartTimeMs = System.currentTimeMillis()
+        scanJob = scope.launch(Dispatchers.IO) {
+            val scanStartTimeMs = System.currentTimeMillis()
             var lastRateUpdateMs = scanStartTimeMs
+            var lastEmitMs = 0L
             var smoothedRate = 0f
 
             ensureCacheLoaded()
             val photoItems = items.filter { (it["type"] as? String) == "photo" }
             val total = photoItems.size
             if (total == 0) {
-                isScanning = false
-                emitProgress(false, 1f, 0f)
+                if (activeScanGeneration.get() == myGeneration) {
+                    isScanning = false
+                    emitProgress(false, 1f, 0f)
+                }
                 return@launch
             }
 
             val initialAnalyzed = photoItems.count { entry ->
                 val id = (entry["id"] as? Number)?.toLong()
-                id != null && analysisCache.containsKey(id)
+                id != null && (analysisCache.containsKey(id) || failedIds.contains(id))
             }
             emitProgress(true, initialAnalyzed.toFloat() / total, 0f)
 
             val pending = photoItems.filter { entry ->
                 val id = (entry["id"] as? Number)?.toLong()
-                id != null && !analysisCache.containsKey(id)
+                id != null && !analysisCache.containsKey(id) && !failedIds.contains(id)
             }
             if (pending.isEmpty()) {
-                isScanning = false
-                emitProgress(false, 1f, 0f)
+                if (activeScanGeneration.get() == myGeneration) {
+                    isScanning = false
+                    emitProgress(false, 1f, 0f)
+                }
                 return@launch
             }
 
@@ -246,7 +256,7 @@ class MediaAnalysisBridge(
                 val batchSize = (parallelism * 4).coerceAtLeast(4)
 
                 for (chunk in pending.chunked(batchSize)) {
-                    if (!isActive) break
+                    if (!isActive || activeScanGeneration.get() != myGeneration) break
                     val batchStart = System.currentTimeMillis()
                     val results = chunk.map { entry ->
                         async(dispatcher) {
@@ -256,23 +266,29 @@ class MediaAnalysisBridge(
                         }
                     }.awaitAll()
 
-                    for ((_, entry) in results) {
+                    for ((id, entry) in results) {
                         if (entry != null) {
                             analysisCache[entry.id] = entry
+                        } else {
+                            failedIds.add(id)
                         }
                         analyzedCount++
+                    }
+
+                    val now = System.currentTimeMillis()
+                    if (analyzedCount >= 3 && now - lastRateUpdateMs >= 1000L) {
+                        val elapsedMin = maxOf(1f / 60f, (now - scanStartTimeMs) / 60000f)
+                        val rawRate = analyzedCount / elapsedMin
+                        smoothedRate = if (smoothedRate == 0f) rawRate else smoothedRate * 0.7f + rawRate * 0.3f
+                        lastRateUpdateMs = now
+                    }
+                    if (now - lastEmitMs >= 250L || analyzedCount == pending.size) {
                         val progress = (initialAnalyzed + analyzedCount).toFloat() / total
-                        val now = System.currentTimeMillis()
-                        if (now - lastRateUpdateMs >= 1000L) {
-                            val elapsedMin = maxOf(0.25f, (now - scanStartTimeMs) / 60000f)
-                            val rawRate = analyzedCount / elapsedMin
-                            smoothedRate = if (smoothedRate == 0f) rawRate else smoothedRate * 0.7f + rawRate * 0.3f
-                            lastRateUpdateMs = now
-                        }
                         emitProgress(true, progress.coerceIn(0f, 1f), smoothedRate)
-                        if (analyzedCount % 20 == 0) {
-                            saveCache()
-                        }
+                        lastEmitMs = now
+                    }
+                    if (analyzedCount % 20 < batchSize) {
+                        saveCache()
                     }
 
                     val batchElapsed = System.currentTimeMillis() - batchStart
@@ -288,16 +304,22 @@ class MediaAnalysisBridge(
             } catch (e: Exception) {
                 Log.e(TAG, "批量视觉分析异常", e)
             } finally {
-                detector.close()
-                isScanning = false
-                emitProgress(false, 1f, 0f)
+                runCatching { detector.close() }
+                if (activeScanGeneration.get() == myGeneration) {
+                    isScanning = false
+                    emitProgress(false, 1f, 0f)
+                }
             }
         }
     }
 
     private fun stopScan() {
+        activeScanGeneration.incrementAndGet()
         scanJob?.cancel()
-        isScanning = false
+        if (isScanning) {
+            isScanning = false
+            emitProgress(false, 0f, 0f)
+        }
     }
 
     private fun ensureLabelMapLoaded() {
@@ -326,9 +348,10 @@ class MediaAnalysisBridge(
                         analysisCache.putAll(loaded)
                     }
                 }
-                isCacheLoaded = true
             } catch (e: Exception) {
-                Log.e(TAG, "加载分析缓存失败", e)
+                Log.e(TAG, "加载分析缓存失败，重置索引", e)
+            } finally {
+                isCacheLoaded = true
             }
         }
     }
@@ -336,7 +359,12 @@ class MediaAnalysisBridge(
     private fun saveCache() {
         try {
             val file = File(context.filesDir, CACHE_FILE)
-            file.writeText(gson.toJson(analysisCache))
+            val tempFile = File(context.filesDir, "$CACHE_FILE.tmp")
+            tempFile.writeText(gson.toJson(analysisCache))
+            if (file.exists()) {
+                file.delete()
+            }
+            tempFile.renameTo(file)
         } catch (e: Exception) {
             Log.e(TAG, "保存分析缓存失败", e)
         }

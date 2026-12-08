@@ -32,6 +32,7 @@ class OrganizeScreen extends StatefulWidget {
     required this.onOpenClean,
     required this.onOpenCompress,
     super.key,
+    this.isActiveTab = true,
   });
 
   /// 整理模块控制器。
@@ -46,11 +47,16 @@ class OrganizeScreen extends StatefulWidget {
   /// 从深度整理跳转压缩模块（0: 图片，1: 视频）回调。
   final ValueChanged<int> onOpenCompress;
 
+  /// 当前是否处于底部导航激活页签，非激活时暂停卡片视频。
+  final bool isActiveTab;
+
   @override
   State<OrganizeScreen> createState() => _OrganizeScreenState();
 }
 
 class _OrganizeScreenState extends State<OrganizeScreen> {
+  final GlobalKey<DeleteReviewModalState> _deleteReviewKey =
+      GlobalKey<DeleteReviewModalState>();
   Offset _dragOffset = Offset.zero;
   Map<String, Rect> _dropFolderRects = const <String, Rect>{};
   String? _activeDropTargetId;
@@ -189,8 +195,21 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
       builder: (context, _) {
         final state = widget.controller.state;
         final haptics = widget.controller.isHapticsEnabled;
+        final hasActiveModal = _fullScreenItem != null ||
+            state.activeOverlay != OrganizeOverlay.none;
+        final isMainStackActive = widget.isActiveTab &&
+            state.activeOverlay == OrganizeOverlay.none &&
+            _fullScreenItem == null;
 
-        return Stack(
+        return PopScope(
+          canPop: !hasActiveModal,
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop) {
+              return;
+            }
+            _handleSystemBack(state);
+          },
+          child: Stack(
           fit: StackFit.expand,
           children: <Widget>[
             Scaffold(
@@ -241,6 +260,7 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
                       controller: widget.controller,
                       undoAnimationTarget: state.undoAnimationTarget,
                       animationToken: state.batchAnimationToken,
+                      isViewportActive: isMainStackActive,
                       onDragOffsetChange: (offset, globalPos) {
                         final hitId = offset.dy > 36
                             ? _hitTestFolder(globalPos)
@@ -440,6 +460,9 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
                 processedIds: state.processedIds,
                 pendingTrashCount: state.pendingTrashIds.length,
                 controller: widget.controller,
+                isViewportActive: widget.isActiveTab &&
+                    state.activeOverlay == OrganizeOverlay.monthlyReview &&
+                    _fullScreenItem == null,
                 onTrashClick: () =>
                     widget.controller.openOverlay(OrganizeOverlay.deleteReview),
                 onBack: () =>
@@ -448,6 +471,7 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
 
             if (state.activeOverlay == OrganizeOverlay.deleteReview)
               DeleteReviewModal(
+                key: _deleteReviewKey,
                 trashItems: state.pendingTrashItems,
                 controller: widget.controller,
                 onDismiss: widget.controller.closeOverlay,
@@ -513,9 +537,30 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
                 ),
               ),
           ],
+        ),
         );
       },
     );
+  }
+
+  void _handleSystemBack(OrganizeState state) {
+    if (_fullScreenItem != null) {
+      setState(() {
+        _fullScreenItem = null;
+      });
+      return;
+    }
+    if (state.activeOverlay == OrganizeOverlay.deleteReview &&
+        (_deleteReviewKey.currentState?.dismissPreviewIfOpen() ?? false)) {
+      return;
+    }
+    if (state.activeOverlay == OrganizeOverlay.monthlyReview) {
+      widget.controller.openOverlay(OrganizeOverlay.monthlyList);
+      return;
+    }
+    if (state.activeOverlay != OrganizeOverlay.none) {
+      widget.controller.closeOverlay();
+    }
   }
 }
 

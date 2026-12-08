@@ -13,21 +13,41 @@ import 'package:relive/core/platform/media_library_channel.dart';
 class _FakeMediaLibraryPlatform implements MediaLibraryPlatformService {
   bool nextDeleteResult = true;
   List<MediaItem> remoteItems = <MediaItem>[];
+  List<Uri> lastDeletedUris = <Uri>[];
+  int fetchCallCount = 0;
+  int extractCallCount = 0;
+  Completer<List<MediaItem>>? pendingFetch;
+  Completer<String?>? pendingExtract;
 
   @override
   Future<ReliveResult<bool>> deleteMedia({
     required List<Uri> uris,
     bool moveToTrash = true,
-  }) async =>
-      ReliveSuccess<bool>(nextDeleteResult);
+  }) async {
+    lastDeletedUris = List<Uri>.of(uris);
+    return ReliveSuccess<bool>(nextDeleteResult);
+  }
 
   @override
-  Future<ReliveResult<String?>> extractMotionPhotoVideo(MediaItem item) async =>
-      const ReliveSuccess<String?>(null);
+  Future<ReliveResult<String?>> extractMotionPhotoVideo(MediaItem item) async {
+    extractCallCount++;
+    final pending = pendingExtract;
+    if (pending != null) {
+      return ReliveSuccess<String?>(await pending.future);
+    }
+    return const ReliveSuccess<String?>(null);
+  }
 
   @override
-  Future<ReliveResult<List<MediaItem>>> fetchAllMedia() async =>
-      ReliveSuccess<List<MediaItem>>(remoteItems);
+  Future<ReliveResult<List<MediaItem>>> fetchAllMedia() async {
+    fetchCallCount++;
+    final pending = pendingFetch;
+    if (pending != null) {
+      final items = await pending.future;
+      return ReliveSuccess<List<MediaItem>>(items);
+    }
+    return ReliveSuccess<List<MediaItem>>(remoteItems);
+  }
 
   @override
   Future<ReliveResult<MediaItem>> loadExif(MediaItem item) async =>
@@ -171,6 +191,82 @@ void main() {
       expect(repo.findMediaItem(1)?.isLivePhoto, isFalse);
       expect(notifyCount, equals(1));
     });
+
+    test('concurrent refresh calls share in-flight future and wait for results',
+        () async {
+      final completer = Completer<List<MediaItem>>();
+      final platform = _FakeMediaLibraryPlatform()..pendingFetch = completer;
+      final repo = MediaRepository(platform);
+      addTearDown(repo.dispose);
+
+      final f1 = repo.refresh();
+      final f2 = repo.refresh();
+      expect(platform.fetchCallCount, equals(1));
+
+      completer.complete(<MediaItem>[_sampleItem(7, 1000)]);
+      final r1 = await f1;
+      final r2 = await f2;
+
+      expect(platform.fetchCallCount, equals(1));
+      expect((r1 as ReliveSuccess<List<MediaItem>>).value.single.id, equals(7));
+      expect((r2 as ReliveSuccess<List<MediaItem>>).value.single.id, equals(7));
+    });
+
+    test('deletes paired live photo video uri and deduplicates extraction calls',
+        () async {
+      final livePhoto = MediaItem(
+        id: 10,
+        uri: Uri.parse('content://media/10'),
+        type: 'photo',
+        dateAdded: 2000,
+        size: 4096,
+        width: 1080,
+        height: 1920,
+        mimeType: 'image/jpeg',
+        isLivePhoto: true,
+        livePhotoVideoId: 11,
+        livePhotoVideoUri: Uri.parse('content://media/11'),
+      );
+      final pairedVideo = MediaItem(
+        id: 11,
+        uri: Uri.parse('content://media/11'),
+        type: 'video',
+        dateAdded: 2000,
+        size: 8192,
+        width: 1080,
+        height: 1920,
+        mimeType: 'video/mp4',
+      );
+      final extractCompleter = Completer<String?>();
+      final platform = _FakeMediaLibraryPlatform()
+        ..remoteItems = <MediaItem>[livePhoto, pairedVideo]
+        ..pendingExtract = extractCompleter;
+      final repo = MediaRepository(platform);
+      final fileOps = FileOperationService(
+        libraryService: platform,
+        repository: repo,
+      );
+      addTearDown(repo.dispose);
+
+      await repo.refresh();
+      final e1 = fileOps.extractMotionPhotoVideo(livePhoto);
+      final e2 = fileOps.extractMotionPhotoVideo(livePhoto);
+      expect(platform.extractCallCount, equals(1));
+      extractCompleter.complete('/tmp/live_10.mp4');
+      expect((await e1 as ReliveSuccess<String?>).value, equals('/tmp/live_10.mp4'));
+      expect((await e2 as ReliveSuccess<String?>).value, equals('/tmp/live_10.mp4'));
+
+      final delResult = await fileOps.deleteMedia(items: <MediaItem>[livePhoto]);
+      expect((delResult as ReliveSuccess<bool>).value, isTrue);
+      expect(
+        platform.lastDeletedUris,
+        equals(<Uri>[
+          Uri.parse('content://media/10'),
+          Uri.parse('content://media/11'),
+        ]),
+      );
+      expect(repo.items, isEmpty);
+    });
   });
 
   group('MediaAnalysisService', () {
@@ -206,6 +302,31 @@ void main() {
       ];
 
       expect(service.countSimilarPhotos(items), equals(2));
+
+      final screenshotLowResBlur = MediaItem(
+        id: 6,
+        uri: Uri.parse('content://media/6'),
+        type: 'photo',
+        dateAdded: 3000,
+        size: 100 * 1024,
+        width: 1080,
+        height: 1920,
+        mimeType: 'image/png',
+        displayName: 'Screenshot_2026.png',
+        bucketName: 'Screenshots',
+      );
+      service.putAnalysisResults(const <MediaAnalysisResult>[
+        MediaAnalysisResult(
+          id: 6,
+          dHash: 0x3333,
+          blurVariance: 20,
+          exposureAvg: 10,
+        ),
+      ]);
+      expect(
+        service.countLowQualityPhotos(<MediaItem>[items[2], screenshotLowResBlur]),
+        equals(1),
+      );
     });
   });
 }

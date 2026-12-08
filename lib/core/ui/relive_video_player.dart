@@ -43,18 +43,37 @@ class ReliveVideoPlayer extends StatefulWidget {
   State<ReliveVideoPlayer> createState() => _ReliveVideoPlayerState();
 }
 
-class _ReliveVideoPlayerState extends State<ReliveVideoPlayer> {
+class _ReliveVideoPlayerState extends State<ReliveVideoPlayer>
+    with WidgetsBindingObserver {
   VideoPlayerController? _controller;
   int _initEpoch = 0;
   bool _isReady = false;
   bool _isDisposed = false;
+  bool _isInitializing = false;
+  late bool _isAppForeground;
+
+  bool get _effectiveShouldPlay => widget.shouldPlay && _isAppForeground;
 
   @override
   void initState() {
     super.initState();
-    if (widget.shouldPlay) {
+    WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _isAppForeground =
+        lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    if (_effectiveShouldPlay) {
       _initializeController();
     }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final nextForeground = state == AppLifecycleState.resumed;
+    if (nextForeground == _isAppForeground) {
+      return;
+    }
+    _isAppForeground = nextForeground;
+    _syncPlayback();
   }
 
   @override
@@ -63,7 +82,7 @@ class _ReliveVideoPlayerState extends State<ReliveVideoPlayer> {
 
     if (widget.sourceKey != oldWidget.sourceKey) {
       _disposeCurrentController();
-      if (widget.shouldPlay) {
+      if (_effectiveShouldPlay) {
         _initializeController();
       }
       return;
@@ -71,7 +90,7 @@ class _ReliveVideoPlayerState extends State<ReliveVideoPlayer> {
 
     final controller = _controller;
     if (controller == null) {
-      if (widget.shouldPlay && !oldWidget.shouldPlay) {
+      if (_effectiveShouldPlay && !_isInitializing) {
         _initializeController();
       }
       return;
@@ -81,17 +100,32 @@ class _ReliveVideoPlayerState extends State<ReliveVideoPlayer> {
       controller.setVolume(widget.isMuted ? 0.0 : 1.0);
     }
 
-    if (widget.shouldPlay != oldWidget.shouldPlay && _isReady) {
-      if (widget.shouldPlay) {
-        controller.play();
-      } else {
-        controller.pause();
+    if (widget.shouldPlay != oldWidget.shouldPlay) {
+      _syncPlayback();
+    }
+  }
+
+  void _syncPlayback() {
+    final controller = _controller;
+    if (controller == null) {
+      if (_effectiveShouldPlay && !_isInitializing) {
+        _initializeController();
       }
+      return;
+    }
+    if (!_isReady) {
+      return;
+    }
+    if (_effectiveShouldPlay) {
+      controller.play();
+    } else {
+      controller.pause();
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _isDisposed = true;
     _initEpoch++;
     _controller?.dispose();
@@ -102,6 +136,7 @@ class _ReliveVideoPlayerState extends State<ReliveVideoPlayer> {
   void _disposeCurrentController() {
     _initEpoch++;
     _isReady = false;
+    _isInitializing = false;
     final current = _controller;
     _controller = null;
     current?.dispose();
@@ -109,6 +144,7 @@ class _ReliveVideoPlayerState extends State<ReliveVideoPlayer> {
 
   Future<void> _initializeController() async {
     final epoch = ++_initEpoch;
+    _isInitializing = true;
     try {
       final rawUri = await widget.resolvePlayableUri();
       if (_isDisposed || !mounted || epoch != _initEpoch) {
@@ -128,8 +164,11 @@ class _ReliveVideoPlayerState extends State<ReliveVideoPlayer> {
 
       await controller.setLooping(widget.looping);
       await controller.setVolume(widget.isMuted ? 0.0 : 1.0);
-      if (widget.shouldPlay) {
+      if (_effectiveShouldPlay) {
         await controller.play();
+        if (!_effectiveShouldPlay) {
+          await controller.pause();
+        }
       }
 
       if (_isDisposed || !mounted || epoch != _initEpoch) {
@@ -148,6 +187,10 @@ class _ReliveVideoPlayerState extends State<ReliveVideoPlayer> {
         error: error,
         stackTrace: stackTrace,
       );
+    } finally {
+      if (epoch == _initEpoch) {
+        _isInitializing = false;
+      }
     }
   }
 

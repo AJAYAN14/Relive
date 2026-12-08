@@ -26,6 +26,8 @@ import UIKit
 
     FlutterMethodChannel(name: MediaLibraryBridge.channelName, binaryMessenger: messenger)
       .setMethodCallHandler(mediaLibraryBridge.handle)
+    FlutterEventChannel(name: MediaLibraryBridge.motionEventChannelName, binaryMessenger: messenger)
+      .setStreamHandler(mediaLibraryBridge)
 
     FlutterMethodChannel(name: MediaAnalysisBridge.methodChannelName, binaryMessenger: messenger)
       .setMethodCallHandler(mediaAnalysisBridge.handle)

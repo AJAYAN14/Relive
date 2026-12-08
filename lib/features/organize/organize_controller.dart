@@ -40,8 +40,14 @@ class OrganizeController extends ChangeNotifier {
       isScanning: analysisService.isScanning,
       scanProgress: analysisService.progress,
       scanRatePerMinute: analysisService.scanRatePerMinute,
-      lowQualityCount: analysisService.getLowQualityCount(),
-      similarCount: analysisService.countSimilarPhotos(mediaRepository.items),
+      lowQualityCount: analysisService.countLowQualityPhotos(
+        mediaRepository.items,
+        ignoredIds: preferences.pendingTrashIds,
+      ),
+      similarCount: analysisService.countSimilarPhotos(
+        mediaRepository.items,
+        ignoredIds: preferences.pendingTrashIds,
+      ),
     );
 
     mediaRepository.addListener(_onRepositoryChanged);
@@ -94,7 +100,28 @@ class OrganizeController extends ChangeNotifier {
       return;
     }
     final items = mediaRepository.items;
+    final itemById = <int, MediaItem>{
+      for (final item in items) item.id: item,
+    };
     final pendingTrash = preferences.pendingTrashIds;
+    final filteredQueue = <MediaItem>[];
+    for (final item in _state.queue) {
+      final latest = itemById[item.id];
+      if (latest == null || pendingTrash.contains(latest.id)) {
+        continue;
+      }
+      if (latest.livePhotoVideoId != null &&
+          pendingTrash.contains(latest.livePhotoVideoId)) {
+        continue;
+      }
+      filteredQueue.add(latest);
+    }
+    final filteredUndo = _state.undoStack
+        .where((action) => itemById.containsKey(action.item.id))
+        .toList(growable: false);
+    final filteredMonthly = <MediaItem>[
+      for (final item in _state.selectedMonthlyItems) ?itemById[item.id],
+    ];
     final similarCount = analysisService.countSimilarPhotos(
       items,
       ignoredIds: pendingTrash,
@@ -103,6 +130,9 @@ class OrganizeController extends ChangeNotifier {
     _state = _state.copyWith(
       isLoading: !mediaRepository.isInitialLoaded || mediaRepository.isLoading,
       allMedia: items,
+      queue: List<MediaItem>.unmodifiable(filteredQueue),
+      undoStack: List<UndoAction>.unmodifiable(filteredUndo),
+      selectedMonthlyItems: List<MediaItem>.unmodifiable(filteredMonthly),
       similarCount: similarCount,
     );
 
@@ -120,15 +150,20 @@ class OrganizeController extends ChangeNotifier {
     if (_isDisposed) {
       return;
     }
+    final items = mediaRepository.items;
+    final pendingTrash = preferences.pendingTrashIds;
     final similarCount = analysisService.countSimilarPhotos(
-      mediaRepository.items,
-      ignoredIds: preferences.pendingTrashIds,
+      items,
+      ignoredIds: pendingTrash,
     );
     _state = _state.copyWith(
       isScanning: analysisService.isScanning,
       scanProgress: analysisService.progress,
       scanRatePerMinute: analysisService.scanRatePerMinute,
-      lowQualityCount: analysisService.getLowQualityCount(),
+      lowQualityCount: analysisService.countLowQualityPhotos(
+        items,
+        ignoredIds: pendingTrash,
+      ),
       similarCount: similarCount,
     );
     notifyListeners();
@@ -138,15 +173,30 @@ class OrganizeController extends ChangeNotifier {
     if (_isDisposed) {
       return;
     }
+    final processed = preferences.processedIds;
+    final pendingTrash = preferences.pendingTrashIds;
+    final filteredQueue = _state.queue
+        .where(
+          (item) =>
+              !processed.contains(item.id) &&
+              !pendingTrash.contains(item.id) &&
+              (item.livePhotoVideoId == null ||
+                  (!processed.contains(item.livePhotoVideoId) &&
+                      !pendingTrash.contains(item.livePhotoVideoId))),
+        )
+        .toList(growable: false);
+
     _state = _state.copyWith(
-      processedIds: Set<int>.unmodifiable(preferences.processedIds),
-      pendingTrashIds: Set<int>.unmodifiable(preferences.pendingTrashIds),
+      queue: List<MediaItem>.unmodifiable(filteredQueue),
+      processedIds: Set<int>.unmodifiable(processed),
+      pendingTrashIds: Set<int>.unmodifiable(pendingTrash),
       likedIds: Set<int>.unmodifiable(preferences.likedIds),
       movedIds: Set<int>.unmodifiable(preferences.movedIds),
       filterFolder: preferences.filterFolder,
       filterType: preferences.filterType,
       filterMonth: preferences.filterMonth,
     );
+    _refreshFolderOptionsAndRemaining();
     notifyListeners();
   }
 
@@ -260,9 +310,11 @@ class OrganizeController extends ChangeNotifier {
     required String type,
     required String month,
   }) async {
-    await preferences.setFilterFolder(folder);
-    await preferences.setFilterType(type);
-    await preferences.setFilterMonth(month);
+    await preferences.batchUpdate(() async {
+      await preferences.setFilterFolder(folder);
+      await preferences.setFilterType(type);
+      await preferences.setFilterMonth(month);
+    });
     if (_isDisposed) {
       return;
     }
@@ -340,10 +392,12 @@ class OrganizeController extends ChangeNotifier {
     );
     notifyListeners();
 
-    await preferences.setProcessedIds(processed);
-    await preferences.setPendingTrashIds(pendingTrash);
-    await preferences.setLikedIds(liked);
-    await preferences.setStats(stats);
+    await preferences.batchUpdate(() async {
+      await preferences.setProcessedIds(processed);
+      await preferences.setPendingTrashIds(pendingTrash);
+      await preferences.setLikedIds(liked);
+      await preferences.setStats(stats);
+    });
 
     if (!_isDisposed && nextQueue.isEmpty) {
       if (preferences.autoAdvanceBatch && _state.remainingCount > 0) {
@@ -365,7 +419,8 @@ class OrganizeController extends ChangeNotifier {
     }
 
     final cleanFolder = destinationFolder.trim();
-    if (cleanFolder.isEmpty) {
+    if (cleanFolder.isEmpty ||
+        cleanFolder.toLowerCase() == item.bucketName.toLowerCase()) {
       return false;
     }
 
@@ -385,6 +440,10 @@ class OrganizeController extends ChangeNotifier {
 
     final processed = Set<int>.of(preferences.processedIds)..add(item.id);
     final moved = Set<int>.of(preferences.movedIds)..add(item.id);
+    if (item.livePhotoVideoId != null) {
+      processed.add(item.livePhotoVideoId!);
+      moved.add(item.livePhotoVideoId!);
+    }
     final userCreated = Set<String>.of(preferences.userCreatedFolders);
     if (isNewFolder) {
       userCreated.add(cleanFolder);
@@ -418,14 +477,16 @@ class OrganizeController extends ChangeNotifier {
     );
     notifyListeners();
 
-    await preferences.setProcessedIds(processed);
-    await preferences.setMovedIds(moved);
-    if (isNewFolder) {
-      await preferences.setUserCreatedFolders(userCreated);
-    }
-    await preferences.setFolderUsage(usage);
-    await preferences.setFolderLastUsed(lastUsed);
-    await preferences.setStats(updatedStats);
+    await preferences.batchUpdate(() async {
+      await preferences.setProcessedIds(processed);
+      await preferences.setMovedIds(moved);
+      if (isNewFolder) {
+        await preferences.setUserCreatedFolders(userCreated);
+      }
+      await preferences.setFolderUsage(usage);
+      await preferences.setFolderLastUsed(lastUsed);
+      await preferences.setStats(updatedStats);
+    });
 
     if (!_isDisposed) {
       _refreshFolderOptionsAndRemaining();
@@ -454,22 +515,26 @@ class OrganizeController extends ChangeNotifier {
     final nextStack = List<UndoAction>.of(_state.undoStack);
     final last = nextStack.removeLast();
 
-    await _revertUndoAction(last);
+    final revert = await _revertUndoAction(last);
 
-    if (_isDisposed) {
+    if (_isDisposed || !revert.ok) {
       return;
     }
-    final restoredQueue = <MediaItem>[last.item, ..._state.queue];
+    final restoredQueue = <MediaItem>[
+      revert.restoredItem,
+      ..._state.queue.where((e) => e.id != revert.restoredItem.id),
+    ];
     _state = _state.copyWith(
       queue: List<MediaItem>.unmodifiable(restoredQueue),
       undoStack: List<UndoAction>.unmodifiable(nextStack),
       undoAnimationTarget: UndoAnimationTarget(
-        itemId: last.item.id,
+        itemId: revert.restoredItem.id,
         direction: last.direction,
         token: nowMs,
       ),
       isFullAlbumDone: false,
     );
+    _refreshFolderOptionsAndRemaining();
     notifyListeners();
   }
 
@@ -488,6 +553,9 @@ class OrganizeController extends ChangeNotifier {
       return;
     }
     final processed = Set<int>.of(preferences.processedIds)..add(item.id);
+    if (item.livePhotoVideoId != null) {
+      processed.add(item.livePhotoVideoId!);
+    }
     final pendingTrash = Set<int>.of(preferences.pendingTrashIds);
     final liked = Set<int>.of(preferences.likedIds);
     var stats = preferences.stats;
@@ -518,10 +586,12 @@ class OrganizeController extends ChangeNotifier {
         return;
     }
 
-    await preferences.setProcessedIds(processed);
-    await preferences.setPendingTrashIds(pendingTrash);
-    await preferences.setLikedIds(liked);
-    await preferences.setStats(stats);
+    await preferences.batchUpdate(() async {
+      await preferences.setProcessedIds(processed);
+      await preferences.setPendingTrashIds(pendingTrash);
+      await preferences.setLikedIds(liked);
+      await preferences.setStats(stats);
+    });
     _refreshFolderOptionsAndRemaining();
     notifyListeners();
   }
@@ -533,7 +603,10 @@ class OrganizeController extends ChangeNotifier {
       return false;
     }
     _lastUndoTimeMs = nowMs;
-    await _revertUndoAction(action);
+    final revert = await _revertUndoAction(action);
+    if (_isDisposed || !revert.ok) {
+      return false;
+    }
     _refreshFolderOptionsAndRemaining();
     notifyListeners();
     return true;
@@ -558,27 +631,39 @@ class OrganizeController extends ChangeNotifier {
       pendingTrash: pendingTrash,
     );
 
-    final toRelease = scoped
-        .map((e) => e.id)
+    final toReleaseItems = scoped
         .where(
-          (id) =>
-              processed.contains(id) &&
-              !liked.contains(id) &&
-              !pendingTrash.contains(id) &&
-              !moved.contains(id),
+          (item) =>
+              processed.contains(item.id) &&
+              !liked.contains(item.id) &&
+              !pendingTrash.contains(item.id) &&
+              !moved.contains(item.id),
         )
-        .toSet();
+        .toList(growable: false);
 
-    if (toRelease.isNotEmpty) {
-      processed.removeAll(toRelease);
-      await preferences.setProcessedIds(processed);
+    if (toReleaseItems.isNotEmpty) {
+      for (final item in toReleaseItems) {
+        processed.remove(item.id);
+        final pairedVideoId = item.livePhotoVideoId;
+        if (pairedVideoId != null &&
+            !liked.contains(pairedVideoId) &&
+            !pendingTrash.contains(pairedVideoId) &&
+            !moved.contains(pairedVideoId)) {
+          processed.remove(pairedVideoId);
+        }
+      }
       final stats = preferences.stats;
-      await preferences.setStats(
-        stats.copyWith(
-          processed: (stats.processed - toRelease.length).clamp(0, stats.processed),
-          skipped: (stats.skipped - toRelease.length).clamp(0, stats.skipped),
-        ),
-      );
+      await preferences.batchUpdate(() async {
+        await preferences.setProcessedIds(processed);
+        await preferences.setStats(
+          stats.copyWith(
+            processed: (stats.processed - toReleaseItems.length)
+                .clamp(0, stats.processed),
+            skipped: (stats.skipped - toReleaseItems.length)
+                .clamp(0, stats.skipped),
+          ),
+        );
+      });
     }
     loadNewBatch(incrementToken: true);
   }
@@ -630,32 +715,8 @@ class OrganizeController extends ChangeNotifier {
   }
 
   /// 提取或解析可供 `PhotoCard` 直接播放的视频地址。
-  Future<String?> resolvePlayableVideo(MediaItem item) async {
-    if (item.isLivePhoto) {
-      final extracted = await fileOperationService.extractMotionPhotoVideo(item);
-      if (extracted case ReliveSuccess<String?>(:final value)) {
-        if (value != null && value.isNotEmpty) {
-          return value;
-        }
-      }
-      if (item.livePhotoVideoUri != null) {
-        final fallback = await fileOperationService.resolvePlayableVideoUri(
-          item.livePhotoVideoUri!,
-        );
-        if (fallback case ReliveSuccess<String?>(:final value)) {
-          return value;
-        }
-      }
-      return null;
-    }
-    if (item.isVideo) {
-      final resolved = await fileOperationService.resolvePlayableVideoUri(item.uri);
-      return switch (resolved) {
-        ReliveSuccess<String?>(:final value) => value,
-        ReliveFailure<String?>() => null,
-      };
-    }
-    return null;
+  Future<String?> resolvePlayableVideo(MediaItem item) {
+    return fileOperationService.resolvePlayableVideo(item);
   }
 
   /// 启动端侧视觉分析深整理后台扫描。
@@ -699,7 +760,9 @@ class OrganizeController extends ChangeNotifier {
     }
   }
 
-  Future<void> _revertUndoAction(UndoAction action) async {
+  Future<({bool ok, MediaItem restoredItem})> _revertUndoAction(
+    UndoAction action,
+  ) async {
     final processed = Set<int>.of(preferences.processedIds)
       ..remove(action.item.id);
     if (action.item.livePhotoVideoId != null) {
@@ -709,6 +772,10 @@ class OrganizeController extends ChangeNotifier {
     final pendingTrash = Set<int>.of(preferences.pendingTrashIds);
     final liked = Set<int>.of(preferences.likedIds);
     final moved = Set<int>.of(preferences.movedIds);
+    final usage = Map<String, int>.of(preferences.folderUsage);
+    final userCreated = Set<String>.of(preferences.userCreatedFolders);
+    var updateMoveFolderMeta = false;
+    var restoredItem = action.item;
     var stats = preferences.stats;
 
     switch (action) {
@@ -732,18 +799,116 @@ class OrganizeController extends ChangeNotifier {
           processed: (stats.processed - 1).clamp(0, stats.processed),
           skipped: (stats.skipped - 1).clamp(0, stats.skipped),
         );
-      case UndoMove(:final item):
+      case UndoMove(
+          :final item,
+          :final sourceParentPath,
+          :final targetFolder,
+          :final isNewFolder,
+        ):
+        final cleanSource = sourceParentPath.trim();
+        if (cleanSource.isEmpty) {
+          return (ok: false, restoredItem: item);
+        }
+
+        final currentItem = _findLatestMovedItem(
+          original: item,
+          targetFolder: targetFolder,
+        );
+        if (currentItem == null) {
+          return (ok: false, restoredItem: item);
+        }
+
+        if (currentItem.bucketName.toLowerCase() != cleanSource.toLowerCase()) {
+          final revertMoveResult = await fileOperationService.moveMedia(
+            items: <MediaItem>[currentItem],
+            destinationFolder: cleanSource,
+          );
+          final moveSucceeded = switch (revertMoveResult) {
+            ReliveSuccess<bool>(:final value) => value,
+            ReliveFailure<bool>() => false,
+          };
+          if (!moveSucceeded || _isDisposed) {
+            return (ok: false, restoredItem: item);
+          }
+        }
+
         moved.remove(item.id);
+        moved.remove(currentItem.id);
+        if (item.livePhotoVideoId != null) {
+          moved.remove(item.livePhotoVideoId);
+        }
+        if (currentItem.livePhotoVideoId != null) {
+          processed.remove(currentItem.livePhotoVideoId);
+          moved.remove(currentItem.livePhotoVideoId);
+        }
+
+        final remainingUsage = (usage[targetFolder] ?? 0) - 1;
+        if (remainingUsage > 0) {
+          usage[targetFolder] = remainingUsage;
+        } else {
+          usage.remove(targetFolder);
+        }
+        if (isNewFolder && remainingUsage <= 0) {
+          final hasRemainingInTarget = mediaRepository.items.any(
+            (candidate) =>
+                candidate.bucketName.toLowerCase() == targetFolder.toLowerCase(),
+          );
+          if (!hasRemainingInTarget) {
+            userCreated.remove(targetFolder);
+          }
+        }
+        updateMoveFolderMeta = true;
         stats = stats.copyWith(
           processed: (stats.processed - 1).clamp(0, stats.processed),
         );
+
+        restoredItem = _findLatestMovedItem(
+              original: item,
+              targetFolder: cleanSource,
+            ) ??
+            mediaRepository.findMediaItem(currentItem.id) ??
+            currentItem.copyWith(bucketName: cleanSource);
     }
 
-    await preferences.setProcessedIds(processed);
-    await preferences.setPendingTrashIds(pendingTrash);
-    await preferences.setLikedIds(liked);
-    await preferences.setMovedIds(moved);
-    await preferences.setStats(stats);
+    await preferences.batchUpdate(() async {
+      await preferences.setProcessedIds(processed);
+      await preferences.setPendingTrashIds(pendingTrash);
+      await preferences.setLikedIds(liked);
+      await preferences.setMovedIds(moved);
+      if (updateMoveFolderMeta) {
+        await preferences.setFolderUsage(usage);
+        await preferences.setUserCreatedFolders(userCreated);
+      }
+      await preferences.setStats(stats);
+    });
+
+    if (!_isDisposed) {
+      _state = _state.copyWith(
+        processedIds: Set<int>.unmodifiable(processed),
+        pendingTrashIds: Set<int>.unmodifiable(pendingTrash),
+        likedIds: Set<int>.unmodifiable(liked),
+        movedIds: Set<int>.unmodifiable(moved),
+      );
+    }
+    return (ok: true, restoredItem: restoredItem);
+  }
+
+  MediaItem? _findLatestMovedItem({
+    required MediaItem original,
+    required String targetFolder,
+  }) {
+    final direct = mediaRepository.findMediaItem(original.id);
+    if (direct != null) {
+      return direct;
+    }
+    for (final candidate in mediaRepository.items) {
+      if (candidate.displayName == original.displayName &&
+          candidate.dateAdded == original.dateAdded &&
+          candidate.bucketName.toLowerCase() == targetFolder.toLowerCase()) {
+        return candidate;
+      }
+    }
+    return null;
   }
 
   void _bumpCombo() {
@@ -788,7 +953,10 @@ class OrganizeController extends ChangeNotifier {
         allItems,
         ignoredIds: pendingTrash,
       ),
-      lowQualityCount: analysisService.getLowQualityCount(),
+      lowQualityCount: analysisService.countLowQualityPhotos(
+        allItems,
+        ignoredIds: pendingTrash,
+      ),
     );
     _refreshIsFullAlbumDone();
   }
