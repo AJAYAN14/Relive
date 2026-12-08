@@ -1,0 +1,22 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  errors:
+    unused_import: error
+    dead_code: warning
+    avoid_empty_else: error
+
+linter:
+  rules:
+    avoid_empty_else: true
+    avoid_print: true
+    avoid_unnecessary_containers: true
+    empty_catches: true
+    prefer_const_constructors: true
+    prefer_const_declarations: true
+    prefer_const_literals_to_create_immutables: true
+    prefer_final_fields: true
+    prefer_final_locals: true
+    prefer_single_quotes: true
+    sort_child_properties_last: true
+    use_key_in_widget_constructors: true

@@ -1,0 +1,289 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:relive/core/media/file_operation_service.dart';
+import 'package:relive/core/media/media_analysis_service.dart';
+import 'package:relive/core/media/media_repository.dart';
+import 'package:relive/core/model/media_item.dart';
+import 'package:relive/core/model/relive_result.dart';
+import 'package:relive/core/model/swipe_direction.dart';
+import 'package:relive/core/platform/media_analysis_channel.dart';
+import 'package:relive/core/platform/media_library_channel.dart';
+import 'package:relive/core/platform/sound_effect_channel.dart';
+import 'package:relive/core/preferences/preferences_service.dart';
+import 'package:relive/core/theme/app_theme.dart';
+import 'package:relive/core/ui/relive_thumbnail.dart';
+import 'package:relive/features/organize/model/organize_models.dart';
+import 'package:relive/features/organize/organize_controller.dart';
+import 'package:relive/features/organize/organize_screen.dart';
+import 'package:relive/l10n/app_localizations.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeMediaLibrary implements MediaLibraryPlatformService {
+  _FakeMediaLibrary(this.items);
+
+  List<MediaItem> items;
+  final List<Uri> deletedUris = <Uri>[];
+  String? movedToFolder;
+
+  @override
+  Future<ReliveResult<bool>> deleteMedia({
+    required List<Uri> uris,
+    bool moveToTrash = true,
+  }) async {
+    deletedUris.addAll(uris);
+    items = items.where((e) => !uris.contains(e.uri)).toList(growable: false);
+    return const ReliveSuccess<bool>(true);
+  }
+
+  @override
+  Future<ReliveResult<String?>> extractMotionPhotoVideo(MediaItem item) async =>
+      const ReliveSuccess<String?>(null);
+
+  @override
+  Future<ReliveResult<List<MediaItem>>> fetchAllMedia() async =>
+      ReliveSuccess<List<MediaItem>>(items);
+
+  @override
+  Future<ReliveResult<MediaItem>> loadExif(MediaItem item) async =>
+      ReliveSuccess<MediaItem>(item);
+
+  @override
+  Future<ReliveResult<Uint8List?>> loadThumbnail({
+    required int mediaId,
+    required Uri uri,
+    required int width,
+    required int height,
+    bool isVideo = false,
+  }) async =>
+      const ReliveSuccess<Uint8List?>(null);
+
+  @override
+  Future<ReliveResult<int?>> loadVideoDurationMs(Uri uri) async =>
+      const ReliveSuccess<int?>(null);
+
+  @override
+  Future<ReliveResult<bool>> moveMedia({
+    required List<MediaItem> items,
+    required String destinationFolder,
+  }) async {
+    movedToFolder = destinationFolder;
+    return const ReliveSuccess<bool>(true);
+  }
+
+  @override
+  Future<ReliveResult<String?>> resolvePlayableVideoUri(Uri uri) async =>
+      const ReliveSuccess<String?>(null);
+
+  @override
+  Future<ReliveResult<void>> shareMedia(MediaItem item) async =>
+      const ReliveSuccess<void>(null);
+}
+
+class _FakeMediaAnalysis implements MediaAnalysisPlatformService {
+  final StreamController<MediaAnalysisProgressEvent> _controller =
+      StreamController<MediaAnalysisProgressEvent>.broadcast();
+
+  @override
+  Future<ReliveResult<List<String>>> analyzeImageLabels({
+    required Uri uri,
+    String languageCode = 'en',
+  }) async =>
+      const ReliveSuccess<List<String>>(<String>[]);
+
+  @override
+  Future<ReliveResult<Map<int, MediaAnalysisResult>>> getAllAnalysis() async =>
+      const ReliveSuccess<Map<int, MediaAnalysisResult>>(
+        <int, MediaAnalysisResult>{},
+      );
+
+  @override
+  Future<ReliveResult<MediaAnalysisResult?>> getAnalysis(int mediaId) async =>
+      const ReliveSuccess<MediaAnalysisResult?>(null);
+
+  @override
+  Stream<MediaAnalysisProgressEvent> get progressStream => _controller.stream;
+
+  @override
+  Future<ReliveResult<void>> startScan(List<MediaItem> items) async =>
+      const ReliveSuccess<void>(null);
+
+  @override
+  Future<ReliveResult<void>> stopScan() async => const ReliveSuccess<void>(null);
+}
+
+class _FakeSoundEffectPlatform implements SoundEffectPlatformService {
+  final List<ReliveSoundEffect> played = <ReliveSoundEffect>[];
+
+  @override
+  Future<void> play(ReliveSoundEffect effect) async {
+    played.add(effect);
+  }
+
+  @override
+  Future<void> release() async {}
+}
+
+MediaItem _item(int id, {String bucket = 'Camera', int size = 2048}) {
+  return MediaItem(
+    id: id,
+    uri: Uri.parse('content://media/$id'),
+    type: 'photo',
+    dateAdded: 1710000000 + id * 100,
+    size: size,
+    width: 1080,
+    height: 1920,
+    mimeType: 'image/jpeg',
+    displayName: 'IMG_$id.jpg',
+    bucketName: bucket,
+  );
+}
+
+void main() {
+  setUp(() {
+    ReliveThumbnail.clearMemoryCache();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
+  test('handles swipe trash/like/keep, folder move, release kept and delete',
+      (
+    ) async {
+    final prefs = await PreferencesService.create();
+    await prefs.setQueueOrder('time');
+    final items = <MediaItem>[
+      _item(1, bucket: 'Camera', size: 1000),
+      _item(2, bucket: 'Travel', size: 2000),
+      _item(3, bucket: 'Camera', size: 3000),
+      _item(4, bucket: 'Camera', size: 4000),
+    ];
+    final fakeLibrary = _FakeMediaLibrary(items);
+    final repo = MediaRepository(fakeLibrary);
+    await repo.refresh();
+
+    final controller = OrganizeController(
+      mediaRepository: repo,
+      fileOperationService: FileOperationService(
+        libraryService: fakeLibrary,
+        repository: repo,
+      ),
+      analysisService: MediaAnalysisService(_FakeMediaAnalysis()),
+      preferences: prefs,
+      soundEffectPlayer: SoundEffectPlayer(
+        platformService: _FakeSoundEffectPlatform(),
+        preferences: prefs,
+      ),
+    );
+    addTearDown(controller.dispose);
+
+    expect(controller.state.queue.length, equals(4));
+
+    await controller.handleSwipe(controller.state.queue.first, SwipeDirection.left);
+    expect(controller.state.pendingTrashIds, contains(4));
+    expect(prefs.stats.trashed, equals(1));
+    expect(prefs.stats.savedSize, equals(4000));
+
+    await controller.handleUndo();
+    expect(controller.state.pendingTrashIds, isNot(contains(4)));
+    expect(prefs.stats.trashed, equals(0));
+    expect(controller.state.queue.first.id, equals(4));
+
+    await controller.handleSwipe(controller.state.queue.first, SwipeDirection.left);
+    await controller.handleSwipe(controller.state.queue.first, SwipeDirection.right);
+    await controller.handleSwipe(controller.state.queue.first, SwipeDirection.up);
+    expect(controller.state.likedIds, contains(3));
+    expect(prefs.stats.skipped, equals(1));
+
+    final movedOk = await controller.moveToFolder(
+      controller.state.queue.first,
+      'Family',
+      isNewFolder: true,
+    );
+    expect(movedOk, isTrue);
+    expect(fakeLibrary.movedToFolder, equals('Family'));
+    expect(prefs.userCreatedFolders, contains('Family'));
+    expect(controller.state.queue, isEmpty);
+    expect(controller.state.isFullAlbumDone, isTrue);
+
+    await controller.releaseKeptMedia();
+    expect(controller.state.queue.map((e) => e.id).toList(), <int>[2]);
+    expect(controller.state.likedIds, contains(3));
+
+    final deletedOk = await controller.deleteSelectedPendingTrash(
+      controller.state.pendingTrashItems,
+    );
+    expect(deletedOk, isTrue);
+    expect(fakeLibrary.deletedUris, contains(Uri.parse('content://media/4')));
+    expect(controller.state.pendingTrashIds, isEmpty);
+  });
+
+  testWidgets('OrganizeScreen navigates filter/monthly/deep organize overlays',
+      (tester) async {
+    final prefs = await PreferencesService.create();
+    final fakeLibrary = _FakeMediaLibrary(<MediaItem>[
+      _item(1, bucket: 'Camera'),
+      _item(2, bucket: 'Travel'),
+    ]);
+    final repo = MediaRepository(fakeLibrary);
+    await repo.refresh();
+
+    final controller = OrganizeController(
+      mediaRepository: repo,
+      fileOperationService: FileOperationService(
+        libraryService: fakeLibrary,
+        repository: repo,
+      ),
+      analysisService: MediaAnalysisService(_FakeMediaAnalysis()),
+      preferences: prefs,
+      soundEffectPlayer: SoundEffectPlayer(
+        platformService: _FakeSoundEffectPlatform(),
+        preferences: prefs,
+      ),
+    );
+    addTearDown(controller.dispose);
+
+    int? cleanTabOpened;
+    int? compressTabOpened;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: OrganizeScreen(
+          controller: controller,
+          onOpenLikes: () {},
+          onOpenClean: (tab) => cleanTabOpened = tab,
+          onOpenCompress: (tab) => compressTabOpened = tab,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text('1'), findsWidgets);
+
+    await tester.tap(find.byIcon(Icons.tune_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Filter Media'), findsOneWidget);
+
+    await tester.tap(find.text('Apply'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(controller.state.activeOverlay, equals(OrganizeOverlay.none));
+
+    await tester.tap(find.byIcon(Icons.auto_awesome_outlined));
+    await tester.pumpAndSettle();
+    expect(find.text('Deep Organize'), findsOneWidget);
+
+    await tester.tap(find.text('Low Quality'));
+    await tester.pumpAndSettle();
+    expect(cleanTabOpened, equals(1));
+
+    await tester.tap(find.byIcon(Icons.auto_awesome_outlined));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Video Compression'));
+    await tester.pumpAndSettle();
+    expect(compressTabOpened, equals(1));
+  });
+}

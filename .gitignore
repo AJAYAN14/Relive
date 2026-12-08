@@ -1,19 +1,46 @@
-*.iml
-.gradle
-local.properties
-/local.properties
+# 常规忽略文件
+*.class
+*.log
+*.pyc
+*.swp
 .DS_Store
-build/
-**/build/
-/build
-.idea/
-captures/
-.externalNativeBuild
-.cxx
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# 原项目基线与本地密钥（严禁提交或修改）
 原项目/
 key/
 *.jks
 *.keystore
 *.apk
 *.aab
-app/release/
+
+# IntelliJ / Android Studio 相关
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# Flutter / Dart / Pub 相关
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+
+# 符号化与混淆映射
+app.*.symbols
+app.*.map.json
+
+# Android 构建产物
+/android/app/debug
+/android/app/profile
+/android/app/release

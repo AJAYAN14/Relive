@@ -1,182 +1,117 @@
-# Relive 现代 Android 工程防翻车与架构底线纪律（Rules）
+# Relive Flutter 工程防翻车与性能底线纪律（Rules）
 
-> **适用对象**：本仓库的所有 AI 与人工开发工作（底层数据流、并发调度、存储适配、UI 性能与架构评审）  
+> **适用对象**：本仓库的所有 AI 与人工开发工作（底层数据流、并发调度、原生桥接、UI 性能与架构评审）  
 > **生效范围**：项目全局架构与技术实现（与 `rules-ui-fidelity.md` UI 纪律、`rules-code-style.md` 代码风格并列为三大底线铁律）  
-> **基线环境**：**最低支持版本为 Android 15（API 35，minSdk = 35）**，专为现代 Android 原生架构打造，彻底剔除历史兼容包袱。  
+> **目标环境**：Flutter 3.44+ / Dart 3.12+；双端现代宿主基线锁定为 **Android 15（API 35，`minSdk = 35`）** 与 **iOS 16.0+**  
 > **配套文档**：`.agent/rules/nemorules.md`（行为硬约束）· `docs/rules-ui-fidelity.md` · `docs/rules-code-style.md`
 
 ---
 
-## 0. 核心总纲与 Android 15+ 专属铁律
+## 0. 核心总纲与双端现代宿主铁律
 
 > **“跑得通”不等于“合格”。**  
-> 必须确保每一行代码都满足：**真机 120 帧不掉帧、切到后台不发热偷跑电、现代系统不闪退、模块之间不缠绕、异常发生不崩溃。**
+> 必须确保每一行代码都满足：**真机 120Hz 滑动与手势交互不掉帧、切到后台不发热偷跑电、双端现代系统权限与存储不闪退、模块之间不缠绕、原生异常不导致应用崩溃。**
 
-### 0.1 零版本判断铁律（严禁 `Build.VERSION.SDK_INT` 污染）
-- **铁律**：本项目**仅运行在 Android 15 及以上设备（minSdk = 35）**。
-- **严禁**在代码中编写任何 `if (Build.VERSION.SDK_INT >= ...)` 历史版本分支判断！
-- 所有老旧系统的兼容分支、向下兼容库、过渡性 API 全部视为**垃圾代码与代码污染**，直接且唯一地调用 Android 15 现代原生 API。
+### 0.1 零低版本兼容污染铁律（严禁历史版本分支）
+- **铁律**：原生宿主仅运行在 **Android 15+（`minSdk = 35`）** 与 **iOS 16.0+** 现代环境。
+- **严禁**在 `android/` 的 Kotlin 代码中编写 `if (Build.VERSION.SDK_INT >= ...)` 分支判断，**严禁**在 `ios/` 的 Swift 代码中引入老旧系统 `#available` 降级分支或已废弃框架（如 `AssetsLibrary`）。
+- 所有老旧系统的兼容分支全部视为代码污染，原生侧直接且唯一地调用对应平台的现代原生 API。
 
 ---
 
-## 1. 流畅度与性能铁律（Jetpack Compose 防掉帧）
+## 1. 流畅度与高刷性能铁律（Flutter 防掉帧）
 
-相册类应用具有海量图片、快速滑动的特点，对渲染性能要求极高。凡违反以下规则的代码一律拒绝入库：
+相册整理应用具有海量高清媒体、快速滑动与连续手势的特点，对帧率稳定性要求极高。凡违反以下规则的代码一律拒绝入库：
 
-### 1.1 列表 `items()` 强制显式 Key 绑定
-- `LazyColumn`、`LazyRow`、`LazyVerticalGrid`、`LazyHorizontalGrid` 的 `items()` **必须提供显式唯一且稳定的 Key**。
-- **严禁**省略 `key` 参数，**严禁**使用列表索引 `index` 作为 key。
+### 1.1 列表与网格强制稳定 `Key` 绑定
+- `ListView.builder`、`GridView.builder`、`SliverList`、`SliverGrid` 中的动态媒体项或可增删变更的条目，**必须提供稳定且唯一的 `ValueKey`（如 `ValueKey(item.id)`）**。
+- **严禁**使用列表索引 `index` 作为唯一键，防止删减、撤销或重排时导致状态错乱与整树重建。
 
-```kotlin
-// ❌ 违规：缺失 key 或使用 index，滑动、增删照片时会导致整个网格重组闪烁卡顿
-items(photos) { photo -> MediaCard(photo) }
-itemsIndexed(photos) { index, photo -> MediaCard(photo) }
-
-// ✅ 合规：绑定数据库唯一稳定 ID，Compose 准确复用节点缓存
-items(items = photos, key = { it.id }) { photo ->
-    MediaCard(photo)
-}
-```
-
-### 1.2 状态容器与集合稳定性（Stability）
-- 在 `UiState` 中直接使用标准 `List<T>` / `Set<T>` / `Map<T>` 会被 Compose 编译器判定为 **Unstable（不稳定参数）**，导致即使数据未变，依赖它的组件每次都会强制全量重组。
+### 1.2 精准控制重建范围，严禁在 `build()` 中执行重操作
+- **严禁**在 `build()` 方法体内部执行大列表的 `sort`、`where`、`toList` 分组等高开销变换，或临时创建 `AnimationController`、`ScrollController`、`RegExp` 等对象。
 - **强制规范**：
-  1. 优先使用 Kotlinx 不可变集合：`ImmutableList<T>`、`PersistentList<T>`；
-  2. 或在 UI 状态类上显式标注 `@Immutable` / `@Stable` 注解；
-  3. 数据类中的字段必须全部为 `val`，严禁在 `UiState` 中声明 `var`。
+  - 列表过滤、分组与统计派生计算必须在控制器（`ChangeNotifier`）或后台计算中完成并缓存不可变结果。
+  - 状态监听优先使用 `ListenableBuilder` / `ValueListenableBuilder` 包裹最小变动子树，避免整页根组件无意义重建；能使用 `const` 构造函数的静态子树一律加 `const`。
 
-```kotlin
-// ❌ 违规：使用可变或未声明稳定性的标准 List，导致父级重组时子组件无条件跟跑
-data class OrganizeUiState(
-    val photos: List<MediaItem> = emptyList()
-)
-
-// ✅ 合规：使用不可变集合，开启极致 Skippable（智能跳过重组）
-@Immutable
-data class OrganizeUiState(
-    val photos: ImmutableList<MediaItem> = persistentListOf(),
-    val isSelectionMode: Boolean = false
-)
-```
-
-### 1.3 耗时计算下沉，严禁在 Composable 内部做复杂变换
-- **严禁**在 Composable 渲染函数体内直接调用大列表的 `sortedBy`、`filter`、`groupBy`、`distinctBy` 等高开销操作。
-- **强制规范**：所有数据派生与排序运算必须在 ViewModel 的协程数据流（如 `map`、`combine`）中计算完成；对于仅限 UI 视角的临时派生，必须使用 `remember(key) { ... }` 包装。
+### 1.3 渲染管线克制与内存保护（放弃液态玻璃折射）
+- 本项目已明确**放弃液态玻璃折射渲染特效**，严禁在常规列表卡片、底部导航或滚动容器上使用高开销的嵌套 `BackdropFilter`、`ImageFilter.blur` 或频繁触发离屏渲染的 `saveLayer`（`ShaderMask` / 半透明裁剪叠加）。
+- **缩略图解码约束**：相册网格与卡片预览图必须传递合理的解码分辨率限制（如 `cacheWidth` / `cacheHeight` 或原生端按目标像素尺寸直接输出缩略图），严禁将上千万像素原图直接解码进常规列表内存导致 OOM 或滚动掉帧。
+- 对高频率局部动画（如滑卡跟手位移、粒子撒花绘制），合理使用 `RepaintBoundary` 隔离重绘边界，避免连带触发底层页面重绘。
 
 ---
 
-## 2. 协程并发与省电铁律（防止发烫、偷跑电与内存泄漏）
+## 2. 异步并发、Isolate 与生命周期释放铁律
 
-### 2.1 绝对禁止使用 `GlobalScope`
-- **严禁在工程任何地方出现 `GlobalScope`**（违规直接阻断）。生命周期无法约束的野生协程是导致内存泄漏与无法取消的主要罪魁祸首。
+### 2.1 CPU 密集计算强制下沉到 `Isolate`
+- **严禁**在主 Isolate（UI 线程）执行大批量相似图特征比对、海量媒体分组统计汇总、大体积图片压缩编码或重度 JSON 解析。
+- **强制规范**：上述纯 Dart 计算统一通过 `Isolate.run(...)` 脱离 UI 线程执行；涉及图像识别（ML Kit）与视频转码（Media3）则在 Android 原生后台线程调度并通过 `EventChannel` 回传进度。
 
-### 2.2 调度器强制依赖注入（禁止硬编码 Dispatchers）
-- **严禁在 ViewModel、Repository、DataSource 中直接写死 `Dispatchers.IO` 或 `Dispatchers.Default`**。
-- **强制规范**：所有协程调度器必须通过构造参数注入（可带默认值），保证单元测试可通过 `StandardTestDispatcher` 实现毫秒级精确验证。
-- **强制配套（防反射闪退）**：凡构造参数带默认值或非 `(Application)` / `()` 标准签名的 ViewModel，**必须**通过 `viewModelFactory { initializer { ... } }` 显式工厂构造（`companion object` 暴露 `Factory` + Route 层 `viewModel(factory = XxxViewModel.Factory)`），**严禁**依赖默认 `AndroidViewModelFactory` 反射构造——该反射仅匹配 `(Application)` / `()` 两种签名，带默认参数的 Kotlin 构造函数不会生成对应 Java 重载，将直接触发运行时 `NoSuchMethodException` 闪退。
-
-### 2.3 Compose 消费数据流强制生命周期感知（省电防偷跑）
-- Compose 收集 ViewModel 中的 `StateFlow` 时，**强制使用 `collectAsStateWithLifecycle()`**。
-- **严禁**使用无生命周期感知的裸 `collectAsState()`。用户退到桌面或息屏时，`collectAsStateWithLifecycle` 会自动暂停流收集，防止后台空耗 CPU 和电池。
-
-```kotlin
-// ❌ 违规：应用压入后台依然持续收集流，偷跑 CPU
-val uiState by viewModel.uiState.collectAsState()
-
-// ✅ 合规：自动跟随 Lifecycle.State.STARTED 开启/休眠
-val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-```
-
-### 2.4 协程取消树保护（禁止吞掉 `CancellationException`）
-- 在捕获通用异常时，**严禁将 `CancellationException` 顺带吞掉**。一旦吞掉取消异常，协程将无法正常中断退出。
-
-```kotlin
-// ❌ 违规：协程被外部 cancel 后，依然被 catch 吞掉继续往下跑
-try {
-    processLargeMediaBatch()
-} catch (e: Exception) {
-    // 破坏了协程取消机制！
-}
-
-// ✅ 合规：遇到取消异常直接向上重新抛出
-try {
-    processLargeMediaBatch()
-} catch (e: Exception) {
-    if (e is CancellationException) throw e
-    // 仅处理常规业务/IO 异常
-}
-```
+### 2.2 资源与控制器成对释放（防泄漏与后台偷跑）
+- 所有 `AnimationController`、`ScrollController`、`PageController`、`TextEditingController`、视频播放控制器以及 `StreamSubscription` 必须在 `State.dispose()` 或控制器 `dispose()` 中严格释放。
+- 异步操作（如网络/平台通道返回）后更新组件状态前，**必须检查 `mounted`（或控制器未销毁标记）**。
+- 视频预览与沉浸式播放流在切出当前页面、切换前后台（`AppLifecycleListener` / `WidgetsBindingObserver`）或卡片滑走后，必须立即暂停并按需释放底层解码器实例，严禁后台静默解码耗电发热。
 
 ---
 
-## 3. 相册与 Android 15 现代系统能力铁律
+## 3. 相册与双端现代系统能力铁律
 
-Relive 运行在 Android 15 原生环境上，享受纯粹的现代 API 规范：
-
-### 3.1 现代分区存储唯一规范（Scoped Storage）
-- **严禁**通过字符串拼接（如 `"/storage/emulated/0/DCIM/..."`）使用 `java.io.File` 操作公有媒体资产（触发安全异常崩溃）。
+### 3.1 现代相册存储唯一规范
+- **严禁**在 Dart 或原生代码中绕过系统相册管理机制直接按硬编码绝对路径删除或改写公有媒体文件。
 - **强制规范**：
-  - 媒体读取/查询：统一通过 `ContentResolver.query()` 结合 `MediaStore.Images.Media.EXTERNAL_CONTENT_URI` 获取 Uri。
-  - 批量删除/修改/移动到废纸篓：直接使用 Android 现代媒体批处理 API——`MediaStore.createTrashRequest()`、`MediaStore.createDeleteRequest()` 或 `MediaStore.createWriteRequest()` 唤起系统原生确认弹窗。
+  - **Android 15 侧**：媒体查询通过 `ContentResolver.query()` 结合 `MediaStore`；批量移入回收站与永久删除必须调用 `MediaStore.createTrashRequest()`、`MediaStore.createDeleteRequest()` 或 `MediaStore.createWriteRequest()` 唤起系统原生确认弹窗。
+  - **iOS 16+ 侧**：媒体查询与缩略图加载通过 `PHAsset`、`PHCachingImageManager`；删除或相册整理必须通过 `PHPhotoLibrary.shared().performChanges`（`PHAssetChangeRequest.deleteAssets`）触发系统原生授权确认。
 
-### 3.2 纯净的 Android 15 权限模型
-- **相册权限唯一范围**：
-  1. `android.permission.READ_MEDIA_IMAGES`（完整相册访问）
-  2. `android.permission.READ_MEDIA_VISUAL_USER_SELECTED`（用户部分照片访问选择）
-- **严禁**引入古董权限（如 `READ_EXTERNAL_STORAGE`、`WRITE_EXTERNAL_STORAGE`）。
-- 权限申请与状态响应统一下沉至 `:core:permission` 模块统一处理，业务 UI 仅响应授权结果。
+### 3.2 纯净的现代权限模型
+- **Android 宿主权限**严格对齐 `原项目/Relive` 基线（`READ_MEDIA_IMAGES`、`READ_MEDIA_VIDEO`、`READ_MEDIA_VISUAL_USER_SELECTED`、`ACCESS_MEDIA_LOCATION`、`MANAGE_EXTERNAL_STORAGE`），**严禁**引入 `READ_EXTERNAL_STORAGE` / `WRITE_EXTERNAL_STORAGE`。
+- **iOS 宿主权限**声明 `NSPhotoLibraryUsageDescription` 与 `NSPhotoLibraryAddUsageDescription`，并正确处理 `PHAuthorizationStatus.authorized` 与 `limited`（用户部分选图）状态。
+- 权限请求与状态响应统一下沉至 `core/platform/permissions_channel.dart` 与双端桥接层，UI 仅响应授权状态。
 
-### 3.3 原生 Edge-to-Edge 沉浸式与预测性返回
-- Android 15 强制所有应用开启端到端沉浸式（Edge-to-Edge）。
-- 界面布局强制直接适配 `Modifier.windowInsetsPadding(WindowInsets.safeDrawing)` 或其细分分量，**严禁引入老旧的透明状态栏 Hack、fitsSystemWindows 兼容补丁**。
-- 导航默认适配 Android 15 原生预测性返回（Predictive Back）。
+### 3.3 原生沉浸式安全区与返回手势
+- 双端统一通过 `SafeArea`、`MediaQuery.paddingOf(context)`、`MediaQuery.viewInsetsOf(context)` 适配系统状态栏、刘海/灵动岛、手势导航条与软键盘安全区域，**严禁使用固定写死的栏高度常量**。
+- Android 保留默认预测性返回能力，iOS 保留侧滑返回手势，Flutter 侧结合 `PopScope` 与 `go_router` 确保返回栈行为可预期。
 
 ---
 
-## 4. 模块解耦与单向依赖铁律（防止架构缠绕与循环依赖）
+## 4. 模块解耦与单向依赖铁律
 
-```
+```text
                      ┌──────────┐
-                     │   :app   │ (聚合路由与装配)
+                     │   app    │ (路由组装与全局依赖注入)
                      └────┬─────┘
          ┌────────────────┼────────────────┐
          ▼                ▼                ▼
 ┌────────────────┐┌────────────────┐┌────────────────┐
-│:feature:organize││ :feature:feed  ││:feature:settings│ (各 Feature 互不知晓)
+│features/organize││ features/feed  ││features/settings│ (各 Feature 互不知晓)
 └────────┬───────┘└────────┬───────┘└────────┬───────┘
          │                 │                 │
          └─────────────────┼─────────────────┘
                            ▼
                ┌───────────────────────┐
-               │        :core:*        │ (基础库，禁止反向依赖 Feature)
+               │         core/*        │ (基础底座，禁止反向引用 Feature)
                └───────────────────────┘
 ```
 
-1. **Feature 间横向隔离（绝对禁令）**：
-   - `:feature:organize` **严禁直接依赖** `:feature:settings`、`:feature:feed` 等任何同级 Feature 模块！
-   - 跨模块交互必须通过 **Navigation 类型安全路由（Route）** 或通过下沉至 `:core` 共享接口进行。
-2. **Core 模块纯净性（禁止向上反向依赖）**：
-   - `:core:ui`、`:core:data`、`:core:domain`、`:core:common` 等模块，**严禁引入任何 `:feature:*` 模块的依赖**。
-3. **依赖暴露控制**：
-   - 内部依赖一律使用 `implementation`，仅在需要向下游传递 API 时才允许使用 `api`，杜绝依赖无限传递泄露。
+1. **Feature 间横向隔离（绝对禁令）**：`lib/features/` 下的任意业务目录**严禁**导入同级其他 `lib/features/*` 目录的文件。跨特性跳转必须经 `app/` 路由转发，共享数据必须通过 `core/media/` 仓库广播状态。
+2. **Core 模块纯净性**：`lib/core/` 下任何文件**严禁**导入 `lib/features/` 或 `lib/app/`。
+3. **Model 绝对纯净**：`lib/core/model/` 仅允许导入 Dart 核心库，严禁导入 `package:flutter/...` 或平台通道包。
 
 ---
 
 ## 5. 健壮性与防崩溃铁律（安全底线）
 
-### 5.1 严禁空 Catch 假装没看见
+### 5.1 严禁空 `catch` 假装没看见
 - **严禁**出现无任何处理的空异常捕获：
-  ```kotlin
+  ```dart
   // ❌ 违规阻断
   try {
-      deleteMedia()
-  } catch (e: Exception) {}
+    await fileOps.deleteMedia(ids);
+  } catch (e) {}
   ```
-- **合规**：必须记录结构化日志（非打印堆栈），并向调用端返回失败状态或通过状态机展示给用户。
+- **合规**：必须记录结构化错误日志或映射为失败态，向调用端返回 `ReliveFailure` 并在界面给出明确反馈。
 
-### 5.2 底层系统异常不上浮到 UI
-- 数据库异常、IO 异常、系统权限异常，在 Repository / DataSource 边界必须统一捕获，并包装成密封类 `ReliveResult.Error(CustomDomainException)`。
-- UI 层只负责响应 `ReliveResult` 的成功与失败状态展示界面，严禁因底层未捕获异常导致前台崩溃退出（Crash）。
+### 5.2 底层与通道异常不上浮导致未捕获崩溃
+- `PlatformException`、原生 `SecurityException`、IO 异常、编解码错误，在 `core/platform/` 与 `core/media/` 仓库边界必须统一捕获，并包装为密封类 `ReliveFailure(ReliveException)`。
+- UI 控制器只负责消费 `ReliveResult` 状态展示提示，严禁因为底层通道异常导致界面白屏或进程闪退。
 
 ---
 
@@ -184,16 +119,16 @@ Relive 运行在 Android 15 原生环境上，享受纯粹的现代 API 规范�
 
 | 编号 | 检查项 | 违规判据（命中即阻断） | 阻断级别 |
 |---|---|---|---|
-| **E1** | 全局野协程 | 代码中出现 `GlobalScope` | 🔴 阻断 |
-| **E2** | 调度器硬编码 / ViewModel 反射构造 | ViewModel / Repository 中直接使用 `Dispatchers.IO` / `Dispatchers.Default`；或非标准构造签名的 ViewModel 未经显式 factory 构造 | 🔴 阻断 |
-| **E3** | 不安全 Flow 收集 | Composable 中直接使用 `.collectAsState()` | 🔴 阻断 |
-| **E4** | 列表缺失稳定 Key | `LazyColumn` / `LazyVerticalGrid` 的 `items()` 未指定 `key` 参数 | 🔴 阻断 |
-| **E5** | 绝对路径越权访问 | 媒体操作中直接使用 `File("/storage/` 或硬编码路径 | 🔴 阻断 |
-| **E6** | Feature 模块横向交叉 | `build.gradle.kts` 中一个 Feature 模块 `implementation(project(":feature:..."))` 依赖另一个 Feature | 🔴 阻断 |
-| **E7** | 吞掉协程取消 | `catch` 块捕获 `Exception` 未重新抛出 `CancellationException` | 🔴 阻断 |
-| **E8** | 空异常吞没 | 代码中出现 `catch (...) {}` 且主体为空 | 🔴 阻断 |
-| **E9** | 历史版本分支污染 | 源码中出现 `Build.VERSION.SDK_INT` 或任何版本判断代码（强制 minSdk 35） | 🔴 阻断 |
+| **E1** | `build()` 内重计算/建控制器 | 在 `Widget.build()` 中直接执行复杂列表排序、过滤或实例化控制器 | 🔴 阻断 |
+| **E2** | 缺失控制器释放 | 定义了 `AnimationController`/`ScrollController`/播放器未在 `dispose()` 释放 | 🔴 阻断 |
+| **E3** | 列表缺失稳定 Key | 动态媒体列表/网格构建项未指定基于稳定 ID 的 `ValueKey` | 🔴 阻断 |
+| **E4** | 高开销离屏特效残留 | 引入液态玻璃折射管线或在滚动列表中滥用大面积 `BackdropFilter` | 🔴 阻断 |
+| **E5** | 绕过分区存储删写 | 在 Dart 或原生层直接通过硬编码 `/storage/` 路径删除公有相册资产 | 🔴 阻断 |
+| **E6** | Feature 横向交叉依赖 | `lib/features/A` 中存在 `features/B` 的 `import`；或 `core/` 导入 `features/` | 🔴 阻断 |
+| **E7** | 空异常吞没 | 代码中出现 `catch (...) {}` 且主体为空或仅注释 | 🔴 阻断 |
+| **E8** | 历史版本分支污染 | `android/` 源码中出现 `Build.VERSION.SDK_INT`，或 `ios/` 源码中出现过时兼容分支 / `AssetsLibrary` | 🔴 阻断 |
+| **E9** | 非法 Debug 安装或静态报错 | `flutter analyze` 存在未解决错误/警告，或将 Debug APK 安装到真机 | 🔴 阻断 |
 
 ---
 
-> **给 AI 的最终纪律**：你编写的代码不仅要“长得像旧工程”，更要具备世界一流的现代 Android 工程品质。违背上述任何一条性能与稳定性铁律的代码，即便视觉对齐，也视同劣质代码，禁止合入。
+> **给 AI 的最终纪律**：你编写的代码不仅要视觉与功能对齐原工程，更要具备高水准的 Flutter 性能与稳定性。违背上述任何一条性能与安全铁律的代码，一律禁止保留或合入。

@@ -1,0 +1,198 @@
+import 'package:flutter/material.dart';
+
+import '../theme/app_colors.dart';
+
+/// 带有物理阻尼感与步长吸附的胶囊滑块组件。
+class ReliveSlider extends StatefulWidget {
+  /// 创建一个滑块组件。
+  const ReliveSlider({
+    required this.value,
+    super.key,
+    this.min = 0.0,
+    this.max = 1.0,
+    this.steps = 0,
+    this.enabled = true,
+    this.accentColor,
+    required this.onChanged,
+  });
+
+  /// 当前数值。
+  final double value;
+
+  /// 最小值。
+  final double min;
+
+  /// 最大值。
+  final double max;
+
+  /// 离散分段数量，0 表示连续滑动。
+  final int steps;
+
+  /// 是否启用交互。
+  final bool enabled;
+
+  /// 激活轨道强调色。
+  final Color? accentColor;
+
+  /// 数值变动回调。
+  final ValueChanged<double> onChanged;
+
+  @override
+  State<ReliveSlider> createState() => _ReliveSliderState();
+}
+
+class _ReliveSliderState extends State<ReliveSlider> {
+  static const double _trackHeight = 6.0;
+  static const double _thumbWidth = 40.0;
+  static const double _thumbHeight = 24.0;
+  static const double _hitAreaHeight = 36.0;
+
+  bool _isPressed = false;
+
+  double get _rangeSpan =>
+      (widget.max - widget.min) <= 0 ? 1.0 : (widget.max - widget.min);
+
+  double _snapValue(double raw) {
+    final clamped = raw.clamp(widget.min, widget.max);
+    if (widget.steps <= 0) {
+      return clamped;
+    }
+    final stepSize = _rangeSpan / (widget.steps + 1);
+    final stepIndex = ((clamped - widget.min) / stepSize).round();
+    return (widget.min + stepIndex * stepSize).clamp(widget.min, widget.max);
+  }
+
+  void _updateFromLocalDx(double dx, double width, bool isLtr) {
+    if (!widget.enabled || width <= 0) {
+      return;
+    }
+    final usableWidth = (width - _thumbWidth).clamp(1.0, width);
+    final adjustedDx = (dx - _thumbWidth / 2).clamp(0.0, usableWidth);
+    final ratio = adjustedDx / usableWidth;
+    final raw = isLtr
+        ? widget.min + ratio * _rangeSpan
+        : widget.max - ratio * _rangeSpan;
+    final snapped = _snapValue(raw);
+    if (snapped != widget.value) {
+      widget.onChanged(snapped);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final resolvedAccent = widget.accentColor ??
+        (isDark ? AppColors.relivePrimaryLight : AppColors.relivePrimary);
+    final inactiveTrackColor = AppColors.reliveLiquidTrack.withValues(
+      alpha: isDark ? 0.36 : 0.2,
+    );
+    final isLtr = Directionality.of(context) == TextDirection.ltr;
+    final progress =
+        ((_snapValue(widget.value) - widget.min) / _rangeSpan).clamp(0.0, 1.0);
+
+    return Opacity(
+      opacity: widget.enabled ? 1.0 : 0.38,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final maxWidth = constraints.maxWidth;
+          final usableWidth = (maxWidth - _thumbWidth).clamp(0.0, maxWidth);
+          final thumbLeft = isLtr
+              ? usableWidth * progress
+              : usableWidth * (1.0 - progress);
+          final activeWidth = (thumbLeft + _thumbWidth / 2).clamp(0.0, maxWidth);
+
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: widget.enabled
+                ? (details) {
+                    setState(() => _isPressed = true);
+                    _updateFromLocalDx(details.localPosition.dx, maxWidth, isLtr);
+                  }
+                : null,
+            onTapUp: widget.enabled
+                ? (_) => setState(() => _isPressed = false)
+                : null,
+            onTapCancel: widget.enabled
+                ? () => setState(() => _isPressed = false)
+                : null,
+            onHorizontalDragStart: widget.enabled
+                ? (details) {
+                    setState(() => _isPressed = true);
+                    _updateFromLocalDx(details.localPosition.dx, maxWidth, isLtr);
+                  }
+                : null,
+            onHorizontalDragUpdate: widget.enabled
+                ? (details) =>
+                    _updateFromLocalDx(details.localPosition.dx, maxWidth, isLtr)
+                : null,
+            onHorizontalDragEnd: widget.enabled
+                ? (_) => setState(() => _isPressed = false)
+                : null,
+            onHorizontalDragCancel: widget.enabled
+                ? () => setState(() => _isPressed = false)
+                : null,
+            child: SizedBox(
+              height: _hitAreaHeight,
+              width: double.infinity,
+              child: Stack(
+                alignment: Alignment.centerLeft,
+                children: <Widget>[
+                  Container(
+                    height: _trackHeight,
+                    width: double.infinity,
+                    decoration: ShapeDecoration(
+                      color: inactiveTrackColor,
+                      shape: const StadiumBorder(),
+                    ),
+                  ),
+                  Align(
+                    alignment: isLtr
+                        ? Alignment.centerLeft
+                        : Alignment.centerRight,
+                    child: Container(
+                      height: _trackHeight,
+                      width: isLtr
+                          ? activeWidth
+                          : (maxWidth - thumbLeft - _thumbWidth / 2)
+                              .clamp(0.0, maxWidth),
+                      decoration: ShapeDecoration(
+                        color: resolvedAccent,
+                        shape: const StadiumBorder(),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: thumbLeft,
+                    child: AnimatedScale(
+                      scale: _isPressed ? 1.15 : 1.0,
+                      duration: const Duration(milliseconds: 140),
+                      curve: Curves.easeOutCubic,
+                      child: DecoratedBox(
+                        decoration: ShapeDecoration(
+                          color: AppColors.reliveWhite,
+                          shape: const StadiumBorder(),
+                          shadows: <BoxShadow>[
+                            BoxShadow(
+                              color:
+                                  AppColors.reliveBlack.withValues(alpha: 0.14),
+                              blurRadius: 6,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: const SizedBox(
+                          width: _thumbWidth,
+                          height: _thumbHeight,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}

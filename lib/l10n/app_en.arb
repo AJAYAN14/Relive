@@ -1,0 +1,468 @@
+{
+  "@@locale": "en",
+  "appName": "Relive",
+  "navOrganize": "Organize",
+  "navLiveFeed": "Live Feed",
+  "navStats": "Stats",
+  "navSettings": "Settings",
+  "navClean": "Clean",
+  "navCompress": "Compress",
+  "splashSlogan": "Privacy-first Photo Organizer",
+  "uiAppName": "Relive",
+  "cleanTitle": "Clean",
+  "cleanTabSimilar": "Similar",
+  "cleanTabLowQuality": "Low Quality",
+  "cleanScanning": "Scanning…",
+  "cleanScanningWait": "Please wait…",
+  "cleanScanningDescription": "Analyzing photos on your device. This may take a few moments.",
+  "cleanStop": "Stop",
+  "cleanDone": "Done",
+  "cleanAllCaughtUp": "You're all caught up!",
+  "cleanNoSimilarFound": "No similar photos found",
+  "cleanSimilarDoneDescription": "Your library is tidy and organized.",
+  "cleanNoLowQualityFound": "No low quality photos found",
+  "cleanLowQualityDoneDescription": "All scanned photos meet clarity standards.",
+  "cleanSimilarCount": "Similar ({arg1})",
+  "@cleanSimilarCount": {
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      }
+    }
+  },
+  "cleanSelectBest": "Select the best photo to keep",
+  "cleanKeepSelected": "Keep Selected",
+  "cleanKeepAll": "Keep All",
+  "cleanDeleteAll": "Delete All",
+  "cleanDelete": "Delete",
+  "cleanKeep": "Keep",
+  "cleanSkip": "Skip",
+  "cleanUndo": "Undo",
+  "cleanItemsCount": "{arg1} items",
+  "@cleanItemsCount": {
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      }
+    }
+  },
+  "cleanPendingTrashCount": "{arg1}",
+  "@cleanPendingTrashCount": {
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      }
+    }
+  },
+  "cleanTrashButton": "Clean Trash",
+  "cleanReasonBlur": "Blurry",
+  "cleanReasonUnderexposed": "Underexposed",
+  "cleanReasonOverexposed": "Overexposed",
+  "cleanReasonSmallFile": "Small File",
+  "cleanReasonLowResolution": "Low Resolution",
+  "cleanReasonClosedEyes": "Closed Eyes",
+  "cleanReasonSolidColor": "Solid Color",
+  "cleanConfirmDeleteTitle": "Clean Photos",
+  "cleanConfirmDeleteMsg": "Do you want to move {arg1} selected photos to Trash?",
+  "@cleanConfirmDeleteMsg": {
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      }
+    }
+  },
+  "cleanCancel": "Cancel",
+  "cleanConfirm": "Confirm",
+  "compressTitle": "Media Compression",
+  "compressTabImage": "Image",
+  "compressTabVideo": "Video",
+  "compressBack": "Back",
+  "compressImageTitle": "Image Compression",
+  "compressImageSubtitle": "Compress photos to save space",
+  "compressImageWarningTitle": "Quality Notice",
+  "compressImageWarningBody": "Compression reduces quality. Try a few images first, then batch if satisfied.",
+  "compressImageThresholdLabel": "Filter Threshold",
+  "compressImageResultTitle": "Compression Complete",
+  "compressImageResultSaved": "Space Saved",
+  "compressImageResultCount": "Images Compressed",
+  "compressImageDeleteOriginal": "Delete Originals",
+  "compressImageKeepOriginal": "Keep Originals",
+  "compressImageBefore": "Before",
+  "compressImageAfter": "After",
+  "compressImageRatio": "Compression Ratio",
+  "compressImageAction": "Start Compression",
+  "compressImageCompressing": "Compressing",
+  "compressImageSelectHint": "Select images to compress",
+  "compressImageError": "Compression failed",
+  "compressImageOriginalLabel": "ORIGINAL",
+  "compressImageOriginalSize": "Keep size",
+  "compressImageSelectAll": "Select Month",
+  "compressImageSelected": "All Selected",
+  "compressVideoTitle": "Video Compression",
+  "compressVideoSubtitle": "Reduce size with minimal quality loss",
+  "compressVideoWarningTitle": "Quality Warning",
+  "compressVideoWarningBody": "Compression may slightly reduce clarity and bitrate, but most videos still look good on phones and sharing. Try a few first, then batch if you’re satisfied.",
+  "compressVideoTargetLabel": "Target Bitrate",
+  "compressVideoBitrateLow": "Smaller",
+  "compressVideoBitrateBalanced": "Balanced",
+  "compressVideoBitrateHigh": "Clearer",
+  "compressVideoThresholdLabel": "Filter Threshold",
+  "compressVideoEstimate": "Estimated",
+  "compressVideoTimes": "Compressed {arg1} times",
+  "@compressVideoTimes": {
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      }
+    }
+  },
+  "compressVideoResultTitle": "Compression Complete",
+  "compressVideoResultSaved": "Space Saved",
+  "compressVideoResultCount": "Videos Compressed",
+  "compressVideoDeleteOriginal": "Delete Originals",
+  "compressVideoKeepOriginal": "Keep Originals",
+  "compressVideoBefore": "Original",
+  "compressVideoAfter": "Compressed",
+  "compressVideoRatio": "Compression Ratio",
+  "compressVideoAction": "Start Compression",
+  "compressVideoCompressing": "Compressing",
+  "compressVideoSelectHint": "Select videos to compress",
+  "compressVideoError": "Compression failed",
+  "feedTitle": "Live Feed",
+  "feedFilterAll": "All",
+  "feedFilterLive": "Live",
+  "feedFilterVideo": "Video",
+  "feedEmptyTitle": "No Media",
+  "feedEmptySubtitle": "Capture live photos or videos to see them here",
+  "feedSoundMuted": "Sound Off",
+  "feedSoundUnmuted": "Sound On",
+  "feedDeleteConfirmTitle": "Move to Trash",
+  "feedDeleteConfirmMsg": "Move this item to Trash? You can review and clean it in Organize.",
+  "feedDeleteButton": "Move to Trash",
+  "feedCancelButton": "Cancel",
+  "feedDeleteSuccess": "Moved to Trash, review in Organize",
+  "feedTagLive": "LIVE",
+  "feedTagVideo": "VIDEO",
+  "feedShare": "Share",
+  "feedLike": "Favorite",
+  "feedLikesTitle": "Likes",
+  "feedLikesNoItems": "No liked photos or videos",
+  "feedLikesFolderNoItems": "No items in folder",
+  "feedLikesCommentsHeader": "Notes & Comments",
+  "feedLikesCommentUserMe": "Me",
+  "feedLikesCopyComment": "Copy",
+  "feedLikesCommentCopied": "Copied to clipboard",
+  "feedLikesDeleteComment": "Delete",
+  "feedLikesDeleteCommentTitle": "Delete Note",
+  "feedLikesDeleteCommentMessage": "Are you sure you want to delete this note?",
+  "feedLikesCommentPlaceholder": "Add a note…",
+  "feedLikesSend": "Send",
+  "feedLikesRemoveLike": "Unlike",
+  "feedLikesRemoveLikeTitle": "Unlike Photo",
+  "feedLikesRemoveLikeMessage": "Remove this photo from your liked list?",
+  "feedLikesRemove": "Remove",
+  "feedLikesDanmaku": "Danmaku",
+  "feedLikesUnknownLocation": "Unknown Location",
+  "feedLikesBack": "Back",
+  "organizeTitle": "Organize",
+  "organizeFilterTitle": "Filter Media",
+  "organizeFilterType": "Type",
+  "organizeFilterFolder": "Folder",
+  "organizeFilterMonth": "Month",
+  "organizeFilterApply": "Apply",
+  "organizeFilterAll": "All",
+  "organizeFilterImage": "Images",
+  "organizeFilterVideo": "Videos",
+  "organizeFilterLive": "Live Photos",
+  "organizeViewTrash": "View Trash Queue",
+  "organizeFilterCompletedTitle": "Filter Completed",
+  "organizeFilterCompletedSubtitle": "You've reviewed all items in {arg1}.",
+  "@organizeFilterCompletedSubtitle": {
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "organizeReviewAgain": "Review Again (Release All)",
+  "organizeChangeFilter": "Change Filter",
+  "organizeSelectMonth": "Select Month",
+  "organizeEmptyStateTitle": "All Caught Up!",
+  "organizeEmptyStateSubtitle": "You've organized this batch of media.",
+  "organizeEmptyStateButton": "Load More",
+  "organizeReadyNextBatch": "Ready for the next batch? ({arg1} items remaining)",
+  "@organizeReadyNextBatch": {
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      }
+    }
+  },
+  "organizeContinue": "Continue Organizing",
+  "organizeUndoSuccess": "Undone",
+  "organizeKeep": "KEEP",
+  "organizeTrash": "TRASH",
+  "organizeLike": "LIKE",
+  "organizeCurrentFolder": "Current Folder",
+  "organizeComboCount": "{arg1} Combo",
+  "@organizeComboCount": {
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      }
+    }
+  },
+  "organizeExifFilename": "Filename",
+  "organizeExifResolution": "Resolution",
+  "organizeExifSize": "Size",
+  "organizeExifCamera": "Camera",
+  "organizeExifLocation": "Location",
+  "organizeExifIso": "ISO",
+  "organizeExifShutter": "Shutter",
+  "organizeExifFocal": "Focal",
+  "organizeExifAperture": "Aperture",
+  "organizeExifUnknownLocation": "Unknown Location",
+  "organizeLiveBadge": "LIVE",
+  "organizeActionInfo": "Info",
+  "organizeActionClose": "Close",
+  "organizeActionMute": "Mute",
+  "organizeMonthlyTitle": "Monthly Breakdown",
+  "organizeMonthlyDoneTitle": "All organized for this month!",
+  "organizeMonthlyDoneButton": "Back",
+  "organizeMonthlyRemaining": "{arg1} left",
+  "@organizeMonthlyRemaining": {
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      }
+    }
+  },
+  "organizeUndo": "Undo",
+  "organizeTrashClean": "Clean",
+  "organizeBack": "Back",
+  "organizeSelected": "Selected",
+  "organizeDone": "Done",
+  "organizeDeleteReviewTitle": "Review Trash",
+  "organizeDeleteReviewSubtitle": "Review items before deleting. Uncheck to keep.",
+  "organizeCancel": "Cancel",
+  "organizeDeleteCount": "Delete ({arg1})",
+  "@organizeDeleteCount": {
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      }
+    }
+  },
+  "organizeDeleteConfirmTitle": "Confirm Delete",
+  "organizeDeleteConfirmMessage": "Are you sure you want to delete {arg1} selected items? They will be moved to Trash.",
+  "@organizeDeleteConfirmMessage": {
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      }
+    }
+  },
+  "organizeDeleteConfirmButton": "Delete",
+  "organizeClearMonth": "Clear Month",
+  "organizeSelectSpecificMonth": "Select a specific month",
+  "organizeNewFolder": "New Album",
+  "organizeFolderNameHint": "Album name",
+  "organizeCreate": "Create",
+  "organizeMoveTo": "Moved to {arg1}",
+  "@organizeMoveTo": {
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "organizeDeleteBatchSuccess": "Items safely deleted",
+  "organizeDeepTitle": "Deep Organize",
+  "organizeDeepScanning": "Scanning Gallery…",
+  "organizeDeepComplete": "Scan Complete",
+  "organizeDeepDescDetailed": "This may take about {arg1} minutes depending on your gallery size. You can exit and let it run in the background.",
+  "@organizeDeepDescDetailed": {
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      }
+    }
+  },
+  "organizeDeepSimilarTitle": "Similar Photos",
+  "organizeDeepSimilarSubtitle": "Find and clean duplicate shots",
+  "organizeDeepLowQualityTitle": "Low Quality",
+  "organizeDeepLowQualitySubtitle": "Blurry, dark, and bad photos",
+  "organizeDeepVideoCompressTitle": "Video Compression",
+  "organizeDeepVideoCompressSubtitle": "Reduce size with minimal quality loss",
+  "organizeDeepImageCompressTitle": "Photo Compression",
+  "organizeDeepImageCompressSubtitle": "Compress large photos to save space",
+  "organizeReleaseDialogTitle": "Release Kept Photos",
+  "organizeReleaseDialogContent": "This will reset the photos you kept in this category, allowing you to review them again. Liked, trashed, and moved photos will not be affected.",
+  "organizeReleaseKeptButton": "Release Kept Photos",
+  "organizeReleasedToast": "Kept photos released",
+  "organizeViewLikesButton": "View Favorites",
+  "organizeConfirm": "Confirm",
+  "settingsTitle": "Settings",
+  "settingsBack": "Back",
+  "settingsLanguage": "Language",
+  "settingsSelectLanguage": "Select Language",
+  "settingsPrivacyPolicy": "Privacy Policy",
+  "settingsTermsOfService": "Terms of Service",
+  "settingsMuteVideos": "Mute Videos by Default",
+  "settingsSoundEffects": "Sound Effects",
+  "settingsHaptics": "Haptic Feedback",
+  "settingsDarkTheme": "Dark Theme",
+  "settingsBatchSize": "Batch Size",
+  "settingsBatchFlowMode": "Batch Transition Mode",
+  "settingsBatchFlowPause": "Pause Per Batch",
+  "settingsBatchFlowContinuous": "Continuous Flow",
+  "settingsBatchFlowDesc": "Pause for batch review or seamlessly load the next batch",
+  "settingsQueueOrder": "Queue Order",
+  "settingsOrderRandom": "Random",
+  "settingsOrderTime": "By Date",
+  "settingsAvatar": "Assistant Avatar",
+  "settingsAvatarGirl": "Girl",
+  "settingsAvatarBoy": "Boy",
+  "settingsReleaseKept": "Reset Kept Photos",
+  "settingsReleaseKeptDesc": "Allow previously kept photos to appear in organize queue again",
+  "settingsReleased": "Released",
+  "settingsReleaseDialogTitle": "Reset Kept Photos?",
+  "settingsReleaseDialogContent": "This will clear the kept status and let them appear in your organize queue again.",
+  "settingsConfirm": "Confirm",
+  "settingsCancel": "Cancel",
+  "settingsOpenSourceLicenses": "Open Source Licenses",
+  "settingsVersion": "Version",
+  "settingsCopyright": "Copyright",
+  "settingsPrivacySec1Title": "Local Processing",
+  "settingsPrivacySec1Content": "Relive processes all your photos and videos completely on your device. We do not upload your media to any server or cloud storage.",
+  "settingsPrivacySec2Title": "Storage Permission",
+  "settingsPrivacySec2Content": "Media read permissions are only used to load photos and videos in your gallery. Silent deletion or file moving requires file access permission.",
+  "settingsPrivacySec3Title": "On-device AI Analysis",
+  "settingsPrivacySec3Content": "Image classification, similarity analysis, and face detection are executed locally using Google ML Kit. No facial data or analysis metadata leaves your device.",
+  "settingsPrivacySec4Title": "Zero Data Collection",
+  "settingsPrivacySec4Content": "We do not collect personal identifying information, tracking IDs, or analytics. Your photos belong to you only.",
+  "settingsWelcomeTitle": "Welcome to Relive",
+  "settingsWelcomeSubtitle": "Your fast, private, on-device gallery organizer",
+  "settingsWelcomeLangTitle": "Choose Language",
+  "settingsWelcomeLangSubtitle": "Select your preferred display language",
+  "settingsWelcomeTermsTitle": "Terms & Privacy",
+  "settingsWelcomeAgree": "I have read and agree to the Terms of Service & Privacy Policy",
+  "settingsWelcomePermTitle": "Photo Access",
+  "settingsWelcomePermSubtitle": "Relive requires access to your photos and videos to organize them",
+  "settingsWelcomeGrantPerm": "Grant Permission",
+  "settingsWelcomeManageStorageTitle": "Manage Files Permission",
+  "settingsWelcomeManageStorageDesc": "Enable All Files Access for silent move and instant deletion without continuous system prompts",
+  "settingsWelcomePermGranted": "Permission Granted",
+  "settingsWelcomeStartTitle": "Ready to Relive",
+  "settingsWelcomeStartSubtitle": "Start swiping through your photos and declutter your gallery in minutes",
+  "settingsWelcomeStartButton": "Get Started",
+  "settingsWelcomeNext": "Next",
+  "statsTitle": "Shooting Stats",
+  "statsPeriodYear": "Year",
+  "statsPeriodMonth": "Month",
+  "statsSummaryYear": "{arg1}: {arg2} items",
+  "@statsSummaryYear": {
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      },
+      "arg2": {
+        "type": "int"
+      }
+    }
+  },
+  "statsSummaryMonth": "{arg1}: {arg2} items",
+  "@statsSummaryMonth": {
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      },
+      "arg2": {
+        "type": "int"
+      }
+    }
+  },
+  "statsItemsDetail": "{arg1} Photos · {arg2} Videos",
+  "@statsItemsDetail": {
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      },
+      "arg2": {
+        "type": "int"
+      }
+    }
+  },
+  "statsScreenshotsCount": "{arg1} Screenshots",
+  "@statsScreenshotsCount": {
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      }
+    }
+  },
+  "statsVideoTitle": "Video Recorded",
+  "statsVideoDurationMins": "{arg1} mins",
+  "@statsVideoDurationMins": {
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      }
+    }
+  },
+  "statsVideoDurationLessThanOne": "< 1 min",
+  "statsMovieRatio": "Equiv. to {arg1} x {arg2}",
+  "@statsMovieRatio": {
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      },
+      "arg2": {
+        "type": "String"
+      }
+    }
+  },
+  "statsMovieShortDrama": "Equiv. to {arg1} short series",
+  "@statsMovieShortDrama": {
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "statsMovieTvSeries": "Equiv. to {arg1} TV episodes",
+  "@statsMovieTvSeries": {
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "statsLocationTitle": "Locations",
+  "statsLocationCount": "{arg1} Places",
+  "@statsLocationCount": {
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      }
+    }
+  },
+  "statsLikesTitle": "Favorites",
+  "statsActiveDayTitle": "Most Active Day",
+  "statsMostActiveDetail": "{arg1} ({arg2} items)",
+  "@statsMostActiveDetail": {
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      },
+      "arg2": {
+        "type": "int"
+      }
+    }
+  },
+  "statsActiveEmpty": "-",
+  "statsHeatmapTitle": "Activity Heatmap",
+  "statsHeatmapLess": "Less",
+  "statsHeatmapMore": "More",
+  "statsBack": "Back"
+}
