@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/common/context_extensions.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_design_tokens.dart';
+import '../../../core/theme/app_typography.dart';
 import '../../../core/ui/relive_bounce_tap.dart';
+import '../../../core/ui/relive_responsive_scaffold.dart';
 
-/// 深度整理中心浮层视图，集成后台智能扫描进与四大专项清理/压缩快捷入口。
+/// 深度整理中心浮层视图，集成后台智能扫描进度与四大专项清理/压缩快捷入口。
 class DeepOrganizeModal extends StatelessWidget {
   /// 创建一个深度整理面板。
   const DeepOrganizeModal({
@@ -62,181 +64,206 @@ class DeepOrganizeModal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
     final estimatedMinutes = ((totalCount / 1500).ceil()).clamp(1, 30);
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final hasAnyResult =
+        scanProgress > 0 || lowQualityCount > 0 || similarCount > 0;
+    final displayProgress =
+        isScanning ? scanProgress.clamp(0.0, 1.0) : (hasAnyResult ? 1.0 : 0.0);
+
+    final toolCards = <Widget>[
+      _DeepToolCard(
+        icon: Icons.collections_outlined,
+        iconBgColor: semantic.infoSoft,
+        iconColor: semantic.onInfoSoft,
+        title: l10n.organizeDeepSimilarTitle,
+        subtitle: l10n.organizeDeepSimilarSubtitle,
+        badgeCount: similarCount,
+        hapticsEnabled: hapticsEnabled,
+        onTap: onOpenSimilar,
+      ),
+      _DeepToolCard(
+        icon: Icons.blur_on_rounded,
+        iconBgColor: semantic.dangerSoft,
+        iconColor: semantic.onDangerSoft,
+        title: l10n.organizeDeepLowQualityTitle,
+        subtitle: l10n.organizeDeepLowQualitySubtitle,
+        badgeCount: lowQualityCount,
+        hapticsEnabled: hapticsEnabled,
+        onTap: onOpenLowQuality,
+      ),
+      _DeepToolCard(
+        icon: Icons.video_file_outlined,
+        iconBgColor: semantic.accentSoft,
+        iconColor: semantic.onAccentSoft,
+        title: l10n.organizeDeepVideoCompressTitle,
+        subtitle: l10n.organizeDeepVideoCompressSubtitle,
+        hapticsEnabled: hapticsEnabled,
+        onTap: onOpenVideoCompress,
+      ),
+      _DeepToolCard(
+        icon: Icons.photo_size_select_large_rounded,
+        iconBgColor: semantic.successSoft,
+        iconColor: semantic.onSuccessSoft,
+        title: l10n.organizeDeepImageCompressTitle,
+        subtitle: l10n.organizeDeepImageCompressSubtitle,
+        hapticsEnabled: hapticsEnabled,
+        onTap: onOpenImageCompress,
+      ),
+    ];
 
     return Material(
-      color: AppColors.reliveGray50,
-      child: SafeArea(
-        child: Column(
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-              child: Stack(
-                alignment: Alignment.center,
-                children: <Widget>[
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: ReliveBounceTap(
-                      hapticsEnabled: hapticsEnabled,
-                      onTap: onBack,
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: AppColors.reliveBlack.withValues(alpha: 0.05),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.arrow_back_rounded,
-                          color: AppColors.reliveBlack,
-                          semanticLabel: l10n.organizeBack,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Text(
-                    l10n.organizeDeepTitle,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.reliveBlack,
-                    ),
-                  ),
-                ],
+      color: semantic.canvas,
+      child: Column(
+        children: <Widget>[
+          RelivePageHeader(
+            title: l10n.organizeDeepTitle,
+            backTooltip: l10n.organizeBack,
+            onBack: onBack,
+          ),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.only(
+                top: AppSpacing.xs,
+                bottom: AppSpacing.xxl + bottomInset,
               ),
-            ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-                children: <Widget>[
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: AppColors.reliveWhite,
-                      borderRadius: BorderRadius.circular(24),
-                      boxShadow: <BoxShadow>[
-                        BoxShadow(
-                          color: AppColors.reliveBlack.withValues(alpha: 0.05),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
+              children: <Widget>[
+                ReliveResponsiveContainer(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.lg,
+                  ),
+                  child: Column(
+                    children: <Widget>[
+                      Container(
+                        padding: const EdgeInsets.all(AppSpacing.lg),
+                        decoration: BoxDecoration(
+                          color: semantic.surface,
+                          borderRadius: AppRadius.mdAll,
+                          border: Border.all(color: semantic.borderSubtle),
                         ),
-                      ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Row(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
-                            Container(
-                              width: 42,
-                              height: 42,
-                              decoration: BoxDecoration(
-                                color: AppColors.relivePrimaryContainer,
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: const Icon(
-                                Icons.auto_awesome_rounded,
-                                color: AppColors.relivePrimary,
-                              ),
+                            Row(
+                              children: <Widget>[
+                                Container(
+                                  width: 42,
+                                  height: 42,
+                                  decoration: BoxDecoration(
+                                    color: semantic.accentSoft,
+                                    borderRadius: AppRadius.smAll,
+                                  ),
+                                  child: Icon(
+                                    Icons.auto_awesome_rounded,
+                                    color: semantic.accent,
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  child: Text(
+                                    isScanning
+                                        ? l10n.organizeDeepScanning
+                                        : l10n.organizeDeepComplete,
+                                    style: textTheme.titleMedium?.copyWith(
+                                      color: semantic.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                if (!isScanning)
+                                  IconButton(
+                                    onPressed: onStartScan,
+                                    tooltip: l10n.organizeDeepTitle,
+                                    icon: Icon(
+                                      Icons.refresh_rounded,
+                                      color: semantic.accent,
+                                    ),
+                                  ),
+                              ],
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                isScanning
-                                    ? l10n.organizeDeepScanning
-                                    : l10n.organizeDeepComplete,
-                                style: const TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.reliveBlack,
+                            const SizedBox(height: AppSpacing.md),
+                            ClipRRect(
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.pill),
+                              child: LinearProgressIndicator(
+                                value: displayProgress,
+                                minHeight: 8,
+                                backgroundColor: semantic.surfaceMuted,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  isScanning
+                                      ? semantic.accent
+                                      : (hasAnyResult
+                                          ? semantic.success
+                                          : semantic.borderSubtle),
                                 ),
                               ),
                             ),
-                            if (!isScanning)
-                              IconButton(
-                                onPressed: onStartScan,
-                                icon: const Icon(
-                                  Icons.refresh_rounded,
-                                  color: AppColors.relivePrimary,
-                                ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Text(
+                              l10n.organizeDeepDescDetailed(estimatedMinutes),
+                              style: textTheme.bodySmall?.copyWith(
+                                color: semantic.textSecondary,
                               ),
+                            ),
                           ],
                         ),
-                        const SizedBox(height: 14),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: LinearProgressIndicator(
-                            value: isScanning
-                                ? scanProgress.clamp(0.0, 1.0)
-                                : 1.0,
-                            minHeight: 8,
-                            backgroundColor: AppColors.reliveGray100,
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              isScanning
-                                  ? AppColors.relivePrimary
-                                  : AppColors.reliveGreen500,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          l10n.organizeDeepDescDetailed(estimatedMinutes),
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppColors.reliveGray500,
-                            height: 1.4,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final useTwoColumns = constraints.maxWidth >= 540;
+                          if (!useTwoColumns) {
+                            return Column(
+                              children: List<Widget>.generate(
+                                toolCards.length,
+                                (i) => Padding(
+                                  padding: EdgeInsets.only(
+                                    bottom: i == toolCards.length - 1
+                                        ? 0
+                                        : AppSpacing.sm,
+                                  ),
+                                  child: toolCards[i],
+                                ),
+                              ),
+                            );
+                          }
+                          return Column(
+                            children: <Widget>[
+                              IntrinsicHeight(
+                                child: Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: <Widget>[
+                                    Expanded(child: toolCards[0]),
+                                    const SizedBox(width: AppSpacing.sm),
+                                    Expanded(child: toolCards[1]),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              IntrinsicHeight(
+                                child: Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: <Widget>[
+                                    Expanded(child: toolCards[2]),
+                                    const SizedBox(width: AppSpacing.sm),
+                                    Expanded(child: toolCards[3]),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 20),
-                  _DeepToolCard(
-                    icon: Icons.collections_outlined,
-                    iconBgColor: AppColors.reliveBlue100,
-                    iconColor: AppColors.reliveBlue600,
-                    title: l10n.organizeDeepSimilarTitle,
-                    subtitle: l10n.organizeDeepSimilarSubtitle,
-                    badgeCount: similarCount,
-                    hapticsEnabled: hapticsEnabled,
-                    onTap: onOpenSimilar,
-                  ),
-                  const SizedBox(height: 12),
-                  _DeepToolCard(
-                    icon: Icons.blur_on_rounded,
-                    iconBgColor: AppColors.reliveRed50,
-                    iconColor: AppColors.reliveRed500,
-                    title: l10n.organizeDeepLowQualityTitle,
-                    subtitle: l10n.organizeDeepLowQualitySubtitle,
-                    badgeCount: lowQualityCount,
-                    hapticsEnabled: hapticsEnabled,
-                    onTap: onOpenLowQuality,
-                  ),
-                  const SizedBox(height: 12),
-                  _DeepToolCard(
-                    icon: Icons.video_file_outlined,
-                    iconBgColor: AppColors.relivePurple50,
-                    iconColor: AppColors.relivePurple500,
-                    title: l10n.organizeDeepVideoCompressTitle,
-                    subtitle: l10n.organizeDeepVideoCompressSubtitle,
-                    hapticsEnabled: hapticsEnabled,
-                    onTap: onOpenVideoCompress,
-                  ),
-                  const SizedBox(height: 12),
-                  _DeepToolCard(
-                    icon: Icons.photo_size_select_large_rounded,
-                    iconBgColor: AppColors.reliveGreen50,
-                    iconColor: AppColors.reliveGreen600,
-                    title: l10n.organizeDeepImageCompressTitle,
-                    subtitle: l10n.organizeDeepImageCompressSubtitle,
-                    hapticsEnabled: hapticsEnabled,
-                    onTap: onOpenImageCompress,
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -265,78 +292,83 @@ class _DeepToolCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+
     return ReliveBounceTap(
       hapticsEnabled: hapticsEnabled,
+      semanticsButton: true,
+      semanticsLabel: badgeCount != null && badgeCount! > 0
+          ? '$title ($badgeCount)'
+          : title,
+      focusBorderRadius: AppRadius.mdAll,
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
-          color: AppColors.reliveWhite,
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: <BoxShadow>[
-            BoxShadow(
-              color: AppColors.reliveBlack.withValues(alpha: 0.04),
-              blurRadius: 10,
-              offset: const Offset(0, 3),
-            ),
-          ],
+          color: semantic.surface,
+          borderRadius: AppRadius.mdAll,
+          border: Border.all(color: semantic.borderSubtle),
         ),
         child: Row(
           children: <Widget>[
             Container(
-              width: 48,
-              height: 48,
+              width: 44,
+              height: 44,
               decoration: BoxDecoration(
                 color: iconBgColor,
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: AppRadius.smAll,
               ),
-              child: Icon(icon, color: iconColor, size: 24),
+              child: Icon(icon, color: iconColor, size: 22),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
                   Text(
                     title,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.reliveBlack,
+                    style: textTheme.titleMedium?.copyWith(
+                      color: semantic.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: AppColors.reliveGray500,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: semantic.textSecondary,
                     ),
                   ),
                 ],
               ),
             ),
             if (badgeCount != null && badgeCount! > 0) ...<Widget>[
+              const SizedBox(width: AppSpacing.xs),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
-                  color: AppColors.relivePrimaryContainer,
-                  borderRadius: BorderRadius.circular(14),
+                  color: semantic.accentSoft,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
                 ),
                 child: Text(
                   '$badgeCount',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.relivePrimary,
+                  style: AppTypography.tabular(
+                    textTheme.labelMedium?.copyWith(
+                      color: semantic.onAccentSoft,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
             ],
-            const Icon(
+            const SizedBox(width: AppSpacing.xxs),
+            Icon(
               Icons.chevron_right_rounded,
-              color: AppColors.reliveGray400,
+              color: semantic.textSecondary,
             ),
           ],
         ),

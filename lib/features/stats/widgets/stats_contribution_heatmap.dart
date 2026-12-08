@@ -1,10 +1,14 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/common/context_extensions.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_design_tokens.dart';
+import '../../../core/theme/app_typography.dart';
 import '../model/stats_models.dart';
 
-/// 拍摄活跃度贡献热力图组件（支持年度 53 周网格与月度 6x7 日历网格）。
+/// 拍摄活跃度贡献热力图组件（支持年度 53 周网格与月度 6x7 日历网格，支持点击查看单日详情）。
 class StatsContributionHeatmap extends StatefulWidget {
   /// 创建一个贡献热力图组件。
   const StatsContributionHeatmap({
@@ -34,13 +38,20 @@ class StatsContributionHeatmap extends StatefulWidget {
 
 class _StatsContributionHeatmapState extends State<StatsContributionHeatmap> {
   final ScrollController _yearScrollController = ScrollController();
+  String? _selectedDateKey;
+  int _selectedCount = 0;
 
   @override
   void didUpdateWidget(covariant StatsContributionHeatmap oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if ((widget.period != oldWidget.period || widget.year != oldWidget.year) &&
-        _yearScrollController.hasClients) {
-      _yearScrollController.jumpTo(0);
+    if (widget.period != oldWidget.period ||
+        widget.year != oldWidget.year ||
+        widget.month != oldWidget.month) {
+      _selectedDateKey = null;
+      _selectedCount = 0;
+      if (_yearScrollController.hasClients) {
+        _yearScrollController.jumpTo(0);
+      }
     }
   }
 
@@ -50,23 +61,46 @@ class _StatsContributionHeatmapState extends State<StatsContributionHeatmap> {
     super.dispose();
   }
 
-  Color _resolveHeatmapColor(int count, Color emptyColor) {
-    if (count == 0) {
-      return emptyColor;
+  List<Color> _heatmapScale(BuildContext context) {
+    final semantic = context.semanticColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (isDark) {
+      return <Color>[
+        semantic.surfaceMuted,
+        const Color(0xFF14432B),
+        const Color(0xFF166534),
+        const Color(0xFF15803D),
+        const Color(0xFF22C55E),
+        const Color(0xFF86EFAC),
+      ];
+    }
+    return <Color>[
+      semantic.surfaceMuted,
+      AppColors.reliveHeatmapGreen1,
+      AppColors.reliveHeatmapGreen2,
+      AppColors.reliveHeatmapGreen3,
+      AppColors.reliveHeatmapGreen4,
+      AppColors.reliveHeatmapGreen5,
+    ];
+  }
+
+  Color _resolveColor(int count, List<Color> scale) {
+    if (count <= 0) {
+      return scale[0];
     }
     if (count <= 2) {
-      return AppColors.reliveHeatmapGreen1;
+      return scale[1];
     }
     if (count <= 5) {
-      return AppColors.reliveHeatmapGreen2;
+      return scale[2];
     }
     if (count <= 10) {
-      return AppColors.reliveHeatmapGreen3;
+      return scale[3];
     }
     if (count <= 20) {
-      return AppColors.reliveHeatmapGreen4;
+      return scale[4];
     }
-    return AppColors.reliveHeatmapGreen5;
+    return scale[5];
   }
 
   String _formatDateKey(DateTime date) {
@@ -75,101 +109,150 @@ class _StatsContributionHeatmapState extends State<StatsContributionHeatmap> {
     return '${date.year}-$m-$d';
   }
 
+  void _selectCell(String dateKey, int count) {
+    setState(() {
+      _selectedDateKey = dateKey;
+      _selectedCount = count;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final colorScheme = Theme.of(context).colorScheme;
-    final emptyCellColor = colorScheme.surfaceContainerHighest;
-    final legendColors = <Color>[
-      emptyCellColor,
-      AppColors.reliveHeatmapGreen1,
-      AppColors.reliveHeatmapGreen2,
-      AppColors.reliveHeatmapGreen3,
-      AppColors.reliveHeatmapGreen4,
-      AppColors.reliveHeatmapGreen5,
-    ];
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+    final scale = _heatmapScale(context);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Text(
-            l10n.statsHeatmapTitle,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              color: colorScheme.onSurface.withValues(alpha: 0.75),
-            ),
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: semantic.surface,
+        borderRadius: AppRadius.mdAll,
+        border: Border.all(color: semantic.borderSubtle),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  l10n.statsHeatmapTitle,
+                  style: textTheme.titleSmall?.copyWith(
+                    color: semantic.textPrimary,
+                  ),
+                ),
+              ),
+              if (_selectedDateKey != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.xs,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: semantic.surfaceMuted,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                  ),
+                  child: Text(
+                    '$_selectedDateKey · $_selectedCount',
+                    style: AppTypography.tabular(
+                      textTheme.labelMedium?.copyWith(
+                        color: semantic.textPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
-        ),
-        if (widget.period == StatsPeriod.month)
-          _buildMonthGrid(emptyCellColor)
-        else
-          _buildYearGrid(emptyCellColor),
-        Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+          const SizedBox(height: AppSpacing.md),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (widget.period == StatsPeriod.month) {
+                return _buildMonthGrid(scale, constraints.maxWidth);
+              }
+              return _buildYearGrid(scale, constraints.maxWidth);
+            },
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 4,
             children: <Widget>[
               Text(
                 l10n.statsHeatmapLess,
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: AppColors.reliveGray500,
+                style: textTheme.labelMedium?.copyWith(
+                  color: semantic.textSecondary,
                 ),
               ),
-              const SizedBox(width: 4),
-              for (final color in legendColors) ...<Widget>[
+              for (final color in scale)
                 Container(
-                  width: 10,
-                  height: 10,
+                  width: 12,
+                  height: 12,
                   decoration: BoxDecoration(
                     color: color,
-                    borderRadius: BorderRadius.circular(2),
+                    borderRadius: BorderRadius.circular(3),
                   ),
                 ),
-                const SizedBox(width: 2),
-              ],
-              const SizedBox(width: 2),
               Text(
                 l10n.statsHeatmapMore,
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: AppColors.reliveGray500,
+                style: textTheme.labelMedium?.copyWith(
+                  color: semantic.textSecondary,
                 ),
               ),
             ],
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
-  Widget _buildMonthGrid(Color emptyCellColor) {
+  Widget _buildMonthGrid(List<Color> scale, double availableWidth) {
     final firstDay = DateTime(widget.year, widget.month, 1);
     final sundayOffset = firstDay.weekday % 7;
     final gridStart = firstDay.subtract(Duration(days: sundayOffset));
+    final cellSize = ((availableWidth - 6 * 8) / 7).clamp(20.0, 34.0);
 
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: List<Widget>.generate(6, (week) {
           return Padding(
-            padding: EdgeInsets.only(bottom: week == 5 ? 0 : 6),
+            padding: EdgeInsets.only(bottom: week == 5 ? 0 : AppSpacing.xs),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: List<Widget>.generate(7, (day) {
                 final cellDate = gridStart.add(Duration(days: week * 7 + day));
-                final count = widget.heatmapData[_formatDateKey(cellDate)] ?? 0;
+                final dateKey = _formatDateKey(cellDate);
+                final count = widget.heatmapData[dateKey] ?? 0;
+                final isSelected = _selectedDateKey == dateKey;
                 return Padding(
-                  padding: EdgeInsets.only(right: day == 6 ? 0 : 6),
-                  child: Container(
-                    width: 16,
-                    height: 16,
-                    decoration: BoxDecoration(
-                      color: _resolveHeatmapColor(count, emptyCellColor),
-                      borderRadius: BorderRadius.circular(4),
+                  padding: EdgeInsetsDirectional.only(
+                    end: day == 6 ? 0 : AppSpacing.xs,
+                  ),
+                  child: Tooltip(
+                    message: '$dateKey: $count',
+                    child: Semantics(
+                      button: true,
+                      selected: isSelected,
+                      label: '$dateKey: $count',
+                      child: GestureDetector(
+                        onTap: () => _selectCell(dateKey, count),
+                        child: Container(
+                          width: cellSize,
+                          height: cellSize,
+                          decoration: BoxDecoration(
+                            color: _resolveColor(count, scale),
+                            borderRadius: BorderRadius.circular(6),
+                            border: isSelected
+                                ? Border.all(
+                                    color: context.semanticColors.accent,
+                                    width: 1.5,
+                                  )
+                                : null,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 );
@@ -181,11 +264,13 @@ class _StatsContributionHeatmapState extends State<StatsContributionHeatmap> {
     );
   }
 
-  Widget _buildYearGrid(Color emptyCellColor) {
+  Widget _buildYearGrid(List<Color> scale, double availableWidth) {
     const weeks = 53;
-    const cellSize = 10.0;
-    const columnWidth = 16.0;
+    final cellSize = math.max(10.0, ((availableWidth - weeks * 3) / weeks));
+    final columnWidth = cellSize + 4.0;
     const rowSpacing = 3.0;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
 
     final janFirst = DateTime(widget.year, 1, 1);
     final startCal = janFirst.subtract(Duration(days: janFirst.weekday % 7));
@@ -204,41 +289,55 @@ class _StatsContributionHeatmapState extends State<StatsContributionHeatmap> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 90),
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: List<Widget>.generate(weeks, (weekIndex) {
-                  return SizedBox(
-                    width: columnWidth,
-                    child: Column(
-                      children: List<Widget>.generate(7, (dayIndex) {
-                        final cellDate = startCal.add(
-                          Duration(days: weekIndex * 7 + dayIndex),
-                        );
-                        final count =
-                            widget.heatmapData[_formatDateKey(cellDate)] ?? 0;
-                        return Padding(
-                          padding: EdgeInsets.only(
-                            bottom: dayIndex == 6 ? 0 : rowSpacing,
-                          ),
-                          child: Container(
-                            width: cellSize,
-                            height: cellSize,
-                            decoration: BoxDecoration(
-                              color:
-                                  _resolveHeatmapColor(count, emptyCellColor),
-                              borderRadius: BorderRadius.circular(2),
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: List<Widget>.generate(weeks, (weekIndex) {
+                return SizedBox(
+                  width: columnWidth,
+                  child: Column(
+                    children: List<Widget>.generate(7, (dayIndex) {
+                      final cellDate = startCal.add(
+                        Duration(days: weekIndex * 7 + dayIndex),
+                      );
+                      final dateKey = _formatDateKey(cellDate);
+                      final count = widget.heatmapData[dateKey] ?? 0;
+                      final isSelected = _selectedDateKey == dateKey;
+                      return Padding(
+                        padding: EdgeInsets.only(
+                          bottom: dayIndex == 6 ? 0 : rowSpacing,
+                        ),
+                        child: Tooltip(
+                          message: '$dateKey: $count',
+                          child: Semantics(
+                            button: true,
+                            selected: isSelected,
+                            label: '$dateKey: $count',
+                            child: GestureDetector(
+                              onTap: () => _selectCell(dateKey, count),
+                              child: Container(
+                                width: cellSize,
+                                height: cellSize,
+                                decoration: BoxDecoration(
+                                  color: _resolveColor(count, scale),
+                                  borderRadius: BorderRadius.circular(3),
+                                  border: isSelected
+                                      ? Border.all(
+                                          color: semantic.accent,
+                                          width: 1.5,
+                                        )
+                                      : null,
+                                ),
+                              ),
                             ),
                           ),
-                        );
-                      }),
-                    ),
-                  );
-                }),
-              ),
+                        ),
+                      );
+                    }),
+                  ),
+                );
+              }),
             ),
           ),
           Row(
@@ -247,14 +346,15 @@ class _StatsContributionHeatmapState extends State<StatsContributionHeatmap> {
               return SizedBox(
                 width: columnWidth,
                 child: label != null
-                    ? Center(
+                    ? FittedBox(
+                        fit: BoxFit.scaleDown,
                         child: Text(
                           label,
                           maxLines: 1,
-                          overflow: TextOverflow.clip,
-                          style: const TextStyle(
-                            fontSize: 10,
-                            color: AppColors.reliveGray400,
+                          style: AppTypography.tabular(
+                            textTheme.labelMedium?.copyWith(
+                              color: semantic.textSecondary,
+                            ),
                           ),
                         ),
                       )

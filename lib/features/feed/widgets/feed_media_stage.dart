@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/common/context_extensions.dart';
 import '../../../core/model/media_item.dart';
 import '../../../core/model/relive_result.dart';
 import '../../../core/theme/app_colors.dart';
@@ -106,6 +107,7 @@ class _FeedMediaStageState extends State<FeedMediaStage> {
 
   @override
   Widget build(BuildContext context) {
+    final semantic = context.semanticColors;
     final item = widget.item;
     final shouldPlay =
         widget.isActivePage && _allowDelayedPlay && !_isManuallyPaused;
@@ -118,7 +120,7 @@ class _FeedMediaStageState extends State<FeedMediaStage> {
           cacheWidth: 96,
           cacheHeight: 160,
           fit: BoxFit.cover,
-          placeholderColor: AppColors.reliveBlack,
+          placeholderColor: AppColors.reliveCanvasDark,
           loader: () async {
             final result = await widget.controller.fileOperationService
                 .loadThumbnail(item: item, width: 96, height: 160);
@@ -134,9 +136,9 @@ class _FeedMediaStageState extends State<FeedMediaStage> {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: <Color>[
-                AppColors.reliveBlack.withValues(alpha: 0.72),
-                AppColors.reliveBlack.withValues(alpha: 0.54),
-                AppColors.reliveBlack.withValues(alpha: 0.85),
+                Colors.black.withValues(alpha: 0.72),
+                Colors.black.withValues(alpha: 0.54),
+                Colors.black.withValues(alpha: 0.85),
               ],
             ),
           ),
@@ -186,15 +188,15 @@ class _FeedMediaStageState extends State<FeedMediaStage> {
                 width: 68,
                 height: 68,
                 decoration: BoxDecoration(
-                  color: AppColors.reliveBlack.withValues(alpha: 0.45),
+                  color: semantic.scrim,
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: AppColors.reliveWhite.withValues(alpha: 0.25),
+                    color: Colors.white.withValues(alpha: 0.25),
                   ),
                 ),
                 child: const Icon(
                   Icons.play_arrow_rounded,
-                  color: AppColors.reliveWhite,
+                  color: Colors.white,
                   size: 40,
                 ),
               ),

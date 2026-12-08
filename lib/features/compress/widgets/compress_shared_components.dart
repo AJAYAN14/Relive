@@ -2,15 +2,18 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/common/context_extensions.dart';
 import '../../../core/common/media_format_extensions.dart';
 import '../../../core/model/media_item.dart';
-import '../../../core/theme/app_colors.dart';
-import '../../../core/ui/relive_bounce_tap.dart';
+import '../../../core/theme/app_design_tokens.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../core/ui/relive_button.dart';
 import '../../../core/ui/relive_confetti.dart';
+import '../../../core/ui/relive_responsive_scaffold.dart';
 import '../../../core/ui/relive_thumbnail.dart';
 import '../model/compress_models.dart';
 
-/// 压缩风险提示卡片。
+/// 压缩清晰度提示卡片。
 class CompressionWarningCard extends StatelessWidget {
   /// 创建一个压缩提示卡片。
   const CompressionWarningCard({
@@ -19,39 +22,60 @@ class CompressionWarningCard extends StatelessWidget {
     super.key,
   });
 
-  /// 警告标题。
+  /// 提示标题。
   final String title;
 
-  /// 警告说明正文。
+  /// 提示说明正文。
   final String message;
 
   @override
   Widget build(BuildContext context) {
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.reliveWarningRedBg,
-        borderRadius: BorderRadius.circular(16),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
       ),
-      child: Column(
+      decoration: BoxDecoration(
+        color: semantic.warningSoft,
+        borderRadius: AppRadius.mdAll,
+        border: Border.all(
+          color: semantic.warning.withValues(alpha: 0.25),
+        ),
+      ),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              color: AppColors.reliveWarningRedText,
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(
+              Icons.tips_and_updates_outlined,
+              size: 18,
+              color: semantic.onWarningSoft,
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            message,
-            style: const TextStyle(
-              fontSize: 12,
-              height: 16 / 12,
-              color: AppColors.reliveWarningRedBody,
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  title,
+                  style: textTheme.labelLarge?.copyWith(
+                    color: semantic.onWarningSoft,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  message,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: semantic.textSecondary,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -101,103 +125,101 @@ class CompressionFooter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
     final clampedProgress = progress.clamp(0.0, 1.0);
     final isActionActive = enabled && !isCompressing;
+    final switchDuration = AppMotion.resolveDuration(context, AppMotion.fast);
 
-    return Material(
-      color: colorScheme.surface,
-      elevation: 4,
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: semantic.surfaceElevated,
+        border: Border(top: BorderSide(color: semantic.borderSubtle)),
+      ),
+      child: ReliveResponsiveContainer(
+        maxWidth: AppBreakpoints.contentMaxWidth,
+        padding: const EdgeInsets.all(AppSpacing.md),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             AnimatedSwitcher(
-              duration: const Duration(milliseconds: 180),
+              duration: switchDuration,
               child: isCompressing
                   ? Padding(
                       key: const ValueKey<String>('compress_progress'),
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Column(
-                        children: <Widget>[
-                          Row(
-                            children: <Widget>[
-                              Expanded(
-                                child: Text(
-                                  (activeName == null || activeName!.isEmpty)
-                                      ? compressingLabel
-                                      : activeName!,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
-                                    color: AppColors.reliveGray600,
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Column(
+                          children: <Widget>[
+                            Row(
+                              children: <Widget>[
+                                Expanded(
+                                  child: Text(
+                                    (activeName == null || activeName!.isEmpty)
+                                        ? compressingLabel
+                                        : activeName!,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: textTheme.bodySmall?.copyWith(
+                                      color: semantic.textSecondary,
+                                      fontWeight: FontWeight.w500,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                '${(clampedProgress * 100).toInt()}%',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.reliveBlue500,
+                                const SizedBox(width: AppSpacing.xs),
+                                Text(
+                                  '${(clampedProgress * 100).toInt()}%',
+                                  style: AppTypography.tabular(
+                                    textTheme.labelMedium?.copyWith(
+                                      color: semantic.accent,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(3),
-                            child: LinearProgressIndicator(
-                              value: clampedProgress,
-                              minHeight: 6,
-                              color: AppColors.reliveBlue500,
-                              backgroundColor: AppColors.reliveGray200,
+                              ],
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: AppSpacing.xs),
+                            ClipRRect(
+                              borderRadius: const BorderRadius.all(
+                                Radius.circular(AppRadius.pill),
+                              ),
+                              child: LinearProgressIndicator(
+                                value: clampedProgress,
+                                minHeight: 6,
+                                color: semantic.accent,
+                                backgroundColor: semantic.surfaceMuted,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     )
                   : const SizedBox.shrink(),
             ),
             if (errorMessage != null)
               Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  errorMessage!,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppColors.reliveRed500,
+                padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    errorMessage!,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: semantic.danger,
+                    ),
                   ),
                 ),
               ),
-            ReliveBounceTap(
+            ReliveButton(
+              isPrimary: true,
+              expandWidth: true,
+              height: 48,
               enabled: isActionActive,
               onTap: onCompress,
-              child: Container(
-                height: 48,
-                decoration: BoxDecoration(
-                  color: isActionActive
-                      ? AppColors.relivePrimary
-                      : AppColors.reliveGray200,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  isCompressing ? compressingLabel : actionLabel,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: isActionActive
-                        ? AppColors.reliveWhite
-                        : AppColors.reliveGray600,
-                  ),
-                ),
+              child: Text(
+                isCompressing ? compressingLabel : actionLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
           ],
@@ -271,67 +293,172 @@ class CompressionResultView extends StatelessWidget {
   /// 点击保留原文件回调。
   final VoidCallback onKeepOriginal;
 
-  /// 点击删除原文件回调。
+  /// 点击确认删除原文件回调。
   final VoidCallback onDeleteOriginal;
+
+  Future<void> _confirmAndDeleteOriginals(BuildContext context) async {
+    final l10n = context.l10n;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+    final count = summary.items.length;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: semantic.surfaceElevated,
+          shape: const RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
+          title: Row(
+            children: <Widget>[
+              Icon(
+                Icons.warning_amber_rounded,
+                color: semantic.danger,
+                size: 22,
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              Expanded(
+                child: Text(
+                  deleteOriginalLabel,
+                  style: textTheme.titleMedium?.copyWith(
+                    color: semantic.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            l10n.cleanConfirmDeleteMsg(count),
+            style: textTheme.bodyMedium?.copyWith(
+              color: semantic.textSecondary,
+            ),
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(
+                l10n.cleanCancel,
+                style: TextStyle(color: semantic.textSecondary),
+              ),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              style: FilledButton.styleFrom(
+                backgroundColor: semantic.danger,
+                foregroundColor: semantic.onAccent,
+              ),
+              child: Text(l10n.cleanConfirm),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed == true) {
+      onDeleteOriginal();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
 
     return ColoredBox(
-      color: colorScheme.surfaceContainerHighest,
+      color: semantic.canvas,
       child: Stack(
         children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+          ReliveResponsiveContainer(
+            maxWidth: AppBreakpoints.contentMaxWidth,
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.lg,
+              AppSpacing.md,
+              AppSpacing.md,
+            ),
             child: Column(
               children: <Widget>[
-                const SizedBox(height: 32),
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
+                Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    color: semantic.successSoft,
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    Icons.check_rounded,
+                    size: 28,
+                    color: semantic.success,
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  title,
+                  style: textTheme.titleLarge?.copyWith(
+                    color: semantic.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(AppSpacing.md),
                   decoration: BoxDecoration(
-                    color: colorScheme.surface,
-                    borderRadius: BorderRadius.circular(16),
+                    color: semantic.surface,
+                    borderRadius: AppRadius.mdAll,
+                    border: Border.all(color: semantic.borderSubtle),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Row(
                     children: <Widget>[
-                      Text(
-                        '$savedLabel ${summary.savedBytes.toFormattedFileSize()}',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.onSurface,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              savedLabel,
+                              style: textTheme.labelMedium?.copyWith(
+                                color: semantic.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              summary.savedBytes.toFormattedFileSize(),
+                              style: AppTypography.tabular(
+                                textTheme.titleLarge?.copyWith(
+                                  color: semantic.success,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '$countLabel ${summary.items.length}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.reliveGray600,
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.sm,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: semantic.surfaceMuted,
+                          borderRadius: AppRadius.smAll,
+                        ),
+                        child: Text(
+                          '$countLabel ${summary.items.length}',
+                          style: AppTypography.tabular(
+                            textTheme.labelMedium?.copyWith(
+                              color: semantic.textPrimary,
+                            ),
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.sm),
                 Expanded(
                   child: ListView.separated(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
                     itemCount: summary.items.length,
                     separatorBuilder: (context, index) =>
-                        const SizedBox(height: 8),
+                        const SizedBox(height: AppSpacing.xs),
                     itemBuilder: (context, index) {
                       final entry = summary.items[index];
                       final ratio = entry.originalSize > 0
@@ -340,10 +467,11 @@ class CompressionResultView extends StatelessWidget {
                           : 0;
                       return Container(
                         key: ValueKey<int>(entry.id),
-                        padding: const EdgeInsets.all(10),
+                        padding: const EdgeInsets.all(AppSpacing.sm),
                         decoration: BoxDecoration(
-                          color: AppColors.reliveSlate100,
-                          borderRadius: BorderRadius.circular(12),
+                          color: semantic.surface,
+                          borderRadius: AppRadius.smAll,
+                          border: Border.all(color: semantic.borderSubtle),
                         ),
                         child: Row(
                           children: <Widget>[
@@ -356,10 +484,12 @@ class CompressionResultView extends StatelessWidget {
                                     thumbnailLoader(entry.originalItem),
                                 cacheWidth: 168,
                                 cacheHeight: 168,
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: const BorderRadius.all(
+                                  Radius.circular(10),
+                                ),
                               ),
                             ),
-                            const SizedBox(width: 10),
+                            const SizedBox(width: AppSpacing.sm),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -370,26 +500,26 @@ class CompressionResultView extends StatelessWidget {
                                         : entry.displayName,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w500,
-                                      color: AppColors.reliveBlack,
+                                    style: textTheme.labelLarge?.copyWith(
+                                      color: semantic.textPrimary,
                                     ),
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    '$beforeLabel ${entry.originalSize.toFormattedFileSize()} · $afterLabel ${entry.outputSize.toFormattedFileSize()}',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.reliveBlack,
+                                    '$beforeLabel ${entry.originalSize.toFormattedFileSize()} → $afterLabel ${entry.outputSize.toFormattedFileSize()}',
+                                    style: AppTypography.tabular(
+                                      textTheme.bodySmall?.copyWith(
+                                        color: semantic.textSecondary,
+                                      ),
                                     ),
                                   ),
-                                  const SizedBox(height: 4),
+                                  const SizedBox(height: 2),
                                   Text(
                                     '$ratioLabel $ratio%',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.reliveGray600,
+                                    style: AppTypography.tabular(
+                                      textTheme.labelSmall?.copyWith(
+                                        color: semantic.textMuted,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -401,55 +531,45 @@ class CompressionResultView extends StatelessWidget {
                     },
                   ),
                 ),
-                const SizedBox(height: 12),
-                ReliveBounceTap(
-                  enabled: !isDeleting,
-                  onTap: onDeleteOriginal,
-                  child: Container(
-                    width: double.infinity,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: AppColors.reliveGray900,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      deleteOriginalLabel,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.reliveWhite,
+                const SizedBox(height: AppSpacing.sm),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  child: Column(
+                    children: <Widget>[
+                      ReliveButton(
+                        expandWidth: true,
+                        enabled: !isDeleting,
+                        backgroundColor: semantic.danger,
+                        foregroundColor: semantic.onAccent,
+                        onTap: () => _confirmAndDeleteOriginals(context),
+                        child: isDeleting
+                            ? SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: semantic.onAccent,
+                                ),
+                              )
+                            : Text(deleteOriginalLabel),
                       ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                ReliveBounceTap(
-                  enabled: !isDeleting,
-                  onTap: onKeepOriginal,
-                  child: Container(
-                    width: double.infinity,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: colorScheme.surface,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      keepOriginalLabel,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: colorScheme.onSurface,
+                      const SizedBox(height: AppSpacing.xs),
+                      ReliveButton(
+                        expandWidth: true,
+                        enabled: !isDeleting,
+                        onTap: onKeepOriginal,
+                        child: Text(keepOriginalLabel),
                       ),
-                    ),
+                    ],
                   ),
                 ),
               ],
             ),
           ),
           Positioned.fill(
-            child: ReliveConfetti(hapticsEnabled: isHapticsEnabled),
+            child: IgnorePointer(
+              child: ReliveConfetti(hapticsEnabled: isHapticsEnabled),
+            ),
           ),
         ],
       ),

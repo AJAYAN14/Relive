@@ -1,17 +1,19 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/common/context_extensions.dart';
 import '../../../core/model/media_item.dart';
 import '../../../core/model/swipe_direction.dart';
 import '../../../core/model/undo_animation_target.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_design_tokens.dart';
 import '../organize_controller.dart';
 import 'photo_card.dart';
 
-/// 主整理流程卡片堆栈组件，支持三层物理叠放、首入场飞入动效、四向拖拽及撤销回弹。
+/// 主整理流程卡片堆栈组件，支持三层叠放、平板尺寸收敛、手势与无障碍操作。
 class OrganizeCardStack extends StatefulWidget {
   /// 创建一个相册整理卡片堆叠组件。
   const OrganizeCardStack({
@@ -60,10 +62,10 @@ class OrganizeCardStack extends StatefulWidget {
   /// 撤销飞回结束清理回调。
   final VoidCallback? onClearUndoAnimation;
 
-  /// 拖拽时同步上报当前位移和全局手指坐标（用于边缘光晕与相册命中检测）。
+  /// 拖拽时同步上报当前位移和全局手指坐标。
   final void Function(Offset offset, Offset globalPosition)? onDragOffsetChange;
 
-  /// 下滑松手时检验是否命中相册投放区（返回 true 表示已投递处理，不执行常规回弹）。
+  /// 下滑松手时检验是否命中相册投放区。
   final Future<bool> Function(MediaItem item, Offset globalPosition)?
       onGlobalDragEnd;
 
@@ -74,25 +76,26 @@ class OrganizeCardStack extends StatefulWidget {
 class _OrganizeCardStackState extends State<OrganizeCardStack>
     with SingleTickerProviderStateMixin {
   static const List<double> _entryRotationSeeds = <double>[
-    -0.28,
-    0.21,
-    -0.17,
-    0.31,
-    -0.24,
+    -0.22,
     0.16,
+    -0.12,
+    0.24,
+    -0.18,
+    0.14,
   ];
 
   late final AnimationController _entryController;
   int _playedToken = -1;
   bool _isEntryAnimating = false;
   Timer? _entryDelayTimer;
+  bool _hasInitRun = false;
 
   @override
   void initState() {
     super.initState();
     _entryController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 950),
+      duration: const Duration(milliseconds: 780),
     )..addStatusListener((status) {
         if (status == AnimationStatus.completed && mounted) {
           setState(() {
@@ -100,7 +103,15 @@ class _OrganizeCardStackState extends State<OrganizeCardStack>
           });
         }
       });
-    _maybePlayEntryAnimation();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_hasInitRun) {
+      _hasInitRun = true;
+      _maybePlayEntryAnimation();
+    }
   }
 
   @override
@@ -125,11 +136,18 @@ class _OrganizeCardStackState extends State<OrganizeCardStack>
     }
     _playedToken = widget.animationToken;
     _entryDelayTimer?.cancel();
+
+    if (AppMotion.isReduced(context)) {
+      _entryController.value = 1.0;
+      _isEntryAnimating = false;
+      return;
+    }
+
     setState(() {
       _isEntryAnimating = true;
     });
     _entryController.value = 0.0;
-    _entryDelayTimer = Timer(const Duration(milliseconds: 220), () {
+    _entryDelayTimer = Timer(const Duration(milliseconds: 160), () {
       if (!mounted) {
         return;
       }
@@ -148,7 +166,7 @@ class _OrganizeCardStackState extends State<OrganizeCardStack>
     final screenHeight = MediaQuery.sizeOf(context).height;
 
     return Align(
-      alignment: const Alignment(0, -0.18),
+      alignment: const Alignment(0, -0.14),
       child: Stack(
         alignment: Alignment.center,
         children: List<Widget>.generate(visibleItems.length, (reverseIdx) {
@@ -163,7 +181,7 @@ class _OrganizeCardStackState extends State<OrganizeCardStack>
             curve: Interval(
               staggerStart,
               staggerEnd,
-              curve: Curves.easeOutBack,
+              curve: AppMotion.emphasizeCurve,
             ),
           );
 
@@ -271,7 +289,7 @@ class _StackCardItemState extends State<_StackCardItem>
     super.initState();
     _animController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 220),
+      duration: AppMotion.medium,
     )..addListener(() {
         if (!mounted) {
           return;
@@ -320,6 +338,12 @@ class _StackCardItemState extends State<_StackCardItem>
       if (!mounted) {
         return;
       }
+      if (AppMotion.isReduced(context)) {
+        _dragOffset = Offset.zero;
+        _cardAlpha = 1.0;
+        widget.onClearUndoAnimation?.call();
+        return;
+      }
       final size = MediaQuery.sizeOf(context);
       final startOffset = switch (target.direction) {
         SwipeDirection.left => Offset(-size.width * 1.15, 0),
@@ -332,7 +356,7 @@ class _StackCardItemState extends State<_StackCardItem>
         begin: startOffset,
         end: Offset.zero,
       ).animate(
-        CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic),
+        CurvedAnimation(parent: _animController, curve: AppMotion.standardCurve),
       );
       _alphaAnim = Tween<double>(begin: 0.0, end: 1.0).animate(
         CurvedAnimation(parent: _animController, curve: Curves.easeOut),
@@ -346,12 +370,16 @@ class _StackCardItemState extends State<_StackCardItem>
   }
 
   Future<void> _animateToRest() async {
+    if (AppMotion.isReduced(context)) {
+      setState(() => _dragOffset = Offset.zero);
+      return;
+    }
     _animController.duration = const Duration(milliseconds: 210);
     _offsetAnim = Tween<Offset>(
       begin: _dragOffset,
       end: Offset.zero,
     ).animate(
-      CurvedAnimation(parent: _animController, curve: Curves.easeOutBack),
+      CurvedAnimation(parent: _animController, curve: AppMotion.emphasizeCurve),
     );
     _alphaAnim = null;
     await _animController.forward(from: 0.0);
@@ -368,6 +396,12 @@ class _StackCardItemState extends State<_StackCardItem>
     _isExiting = true;
     if (widget.controller.isHapticsEnabled) {
       unawaited(HapticFeedback.mediumImpact());
+    }
+    if (AppMotion.isReduced(context)) {
+      if (mounted) {
+        callback();
+      }
+      return;
     }
     _animController.duration = const Duration(milliseconds: 190);
     _offsetAnim = Tween<Offset>(
@@ -437,21 +471,31 @@ class _StackCardItemState extends State<_StackCardItem>
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final semantic = context.semanticColors;
     final size = MediaQuery.sizeOf(context);
-    final cardWidth = size.width * 0.85;
-    final cardHeight = size.height * 0.62;
+    final padding = MediaQuery.paddingOf(context);
+    final safeVertical = padding.top + padding.bottom;
+    final cardWidth = math.min(size.width * 0.86, AppBreakpoints.cardMaxWidth);
+    final availableCardHeight = math.max(240.0, size.height - safeVertical - 210);
+    final cardHeight = math.min(
+      math.min(size.height * 0.60, AppBreakpoints.cardMaxHeight),
+      availableCardHeight,
+    );
+
     final effectiveStackIndex = widget.stackIndex.clamp(0, 2);
     final stackScale = 1.0 - (effectiveStackIndex * 0.04);
-    final stackYOffset = effectiveStackIndex * 15.0;
+    final stackYOffset = effectiveStackIndex * 14.0;
     final dynamicScale = _dragOffset.dy < 0
         ? (1.0 + (_dragOffset.dy / 1200.0)).clamp(0.92, 1.0)
         : 1.0;
-    final pressScale = _isPressed ? 0.96 : 1.0;
+    final pressScale = _isPressed && !AppMotion.isReduced(context) ? 0.97 : 1.0;
+    final scaleDuration = AppMotion.resolveDuration(context, AppMotion.fast);
 
-    return AnimatedScale(
+    final cardWidget = AnimatedScale(
       scale: stackScale * dynamicScale * pressScale,
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOutCubic,
+      duration: scaleDuration,
+      curve: AppMotion.standardCurve,
       child: Transform.translate(
         offset: Offset(_dragOffset.dx, _dragOffset.dy + stackYOffset),
         child: Opacity(
@@ -500,13 +544,17 @@ class _StackCardItemState extends State<_StackCardItem>
               },
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: AppRadius.mdAll,
+                  border: Border.all(
+                    color: semantic.borderSubtle,
+                    width: 1,
+                  ),
                   boxShadow: widget.stackIndex > 2
                       ? const <BoxShadow>[]
                       : <BoxShadow>[
                           BoxShadow(
-                            color: AppColors.reliveBlack.withValues(alpha: 0.14),
-                            blurRadius: 20,
+                            color: Colors.black.withValues(alpha: 0.14),
+                            blurRadius: 18,
                             offset: const Offset(0, 8),
                           ),
                         ],
@@ -535,6 +583,25 @@ class _StackCardItemState extends State<_StackCardItem>
         ),
       ),
     );
+
+    if (!widget.isTopCard) {
+      return cardWidget;
+    }
+
+    return Semantics(
+      label: widget.item.displayName,
+      customSemanticsActions: <CustomSemanticsAction, VoidCallback>{
+        CustomSemanticsAction(label: l10n.organizeLike): widget.onSwipeRight,
+        CustomSemanticsAction(label: l10n.organizeTrash): widget.onSwipeLeft,
+        CustomSemanticsAction(label: l10n.organizeKeep): widget.onSwipeUp,
+        CustomSemanticsAction(label: l10n.organizeActionInfo): () {
+          setState(() {
+            _isExpanded = !_isExpanded;
+          });
+        },
+      },
+      child: cardWidget,
+    );
   }
 }
 
@@ -546,14 +613,15 @@ class _ActionBadgeLayer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    const badgeThreshold = 52.0;
+    final semantic = context.semanticColors;
+    const badgeThreshold = 20.0;
 
     if (dragOffset.dx > badgeThreshold &&
         dragOffset.dx.abs() >= dragOffset.dy.abs()) {
       return _ActionBadge(
         text: l10n.organizeLike,
         icon: Icons.favorite_rounded,
-        tintColor: AppColors.reliveOrange,
+        tintColor: semantic.accent,
       );
     }
     if (dragOffset.dx < -badgeThreshold &&
@@ -561,7 +629,7 @@ class _ActionBadgeLayer extends StatelessWidget {
       return _ActionBadge(
         text: l10n.organizeTrash,
         icon: Icons.delete_outline_rounded,
-        tintColor: AppColors.reliveRed500,
+        tintColor: semantic.danger,
       );
     }
     if (dragOffset.dy < -badgeThreshold &&
@@ -569,7 +637,7 @@ class _ActionBadgeLayer extends StatelessWidget {
       return _ActionBadge(
         text: l10n.organizeKeep,
         icon: Icons.arrow_upward_rounded,
-        tintColor: AppColors.reliveBlue500,
+        tintColor: semantic.info,
       );
     }
     return const SizedBox.shrink();
@@ -589,16 +657,21 @@ class _ActionBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
     return Align(
       alignment: Alignment.topRight,
       child: Padding(
-        padding: const EdgeInsets.only(right: 24),
+        padding: const EdgeInsets.only(right: AppSpacing.xl),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.xs,
+          ),
           decoration: BoxDecoration(
-            color: AppColors.reliveWhite.withValues(alpha: 0.92),
+            color: semantic.surfaceElevated.withValues(alpha: 0.96),
             borderRadius: const BorderRadius.vertical(
-              bottom: Radius.circular(8),
+              bottom: Radius.circular(AppRadius.sm),
             ),
             border: Border.all(color: tintColor, width: 2),
           ),
@@ -606,14 +679,12 @@ class _ActionBadge extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Icon(icon, color: tintColor, size: 20),
-              const SizedBox(width: 8),
+              const SizedBox(width: AppSpacing.xs),
               Text(
                 text,
-                style: TextStyle(
-                  fontSize: 15,
+                style: textTheme.titleSmall?.copyWith(
                   color: tintColor,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
@@ -644,8 +715,9 @@ class EdgeGlowEffects extends StatelessWidget {
     if (offset == Offset.zero || isUndoAnimating) {
       return const SizedBox.shrink();
     }
+    final semantic = context.semanticColors;
     const threshold = 110.0;
-    const maxOpacity = 0.55;
+    const maxOpacity = 0.42;
     final absX = offset.dx.abs();
     final absY = offset.dy.abs();
 
@@ -656,7 +728,7 @@ class EdgeGlowEffects extends StatelessWidget {
         child: Align(
           alignment: Alignment.centerRight,
           child: FractionallySizedBox(
-            widthFactor: 0.72,
+            widthFactor: 0.65,
             heightFactor: 1,
             child: Opacity(
               opacity: opacity,
@@ -665,7 +737,7 @@ class EdgeGlowEffects extends StatelessWidget {
                   gradient: LinearGradient(
                     colors: <Color>[
                       Colors.transparent,
-                      AppColors.reliveOrange.withValues(alpha: 0.9),
+                      semantic.accent.withValues(alpha: 0.85),
                     ],
                   ),
                 ),
@@ -683,7 +755,7 @@ class EdgeGlowEffects extends StatelessWidget {
         child: Align(
           alignment: Alignment.centerLeft,
           child: FractionallySizedBox(
-            widthFactor: 0.72,
+            widthFactor: 0.65,
             heightFactor: 1,
             child: Opacity(
               opacity: opacity,
@@ -691,7 +763,7 @@ class EdgeGlowEffects extends StatelessWidget {
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: <Color>[
-                      AppColors.reliveRed500.withValues(alpha: 0.9),
+                      semantic.danger.withValues(alpha: 0.85),
                       Colors.transparent,
                     ],
                   ),
@@ -711,16 +783,16 @@ class EdgeGlowEffects extends StatelessWidget {
           alignment: Alignment.topCenter,
           child: FractionallySizedBox(
             widthFactor: 1,
-            heightFactor: 0.38,
+            heightFactor: 0.35,
             child: Opacity(
               opacity: opacity,
-              child: const DecoratedBox(
+              child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: <Color>[
-                      AppColors.reliveBlue500,
+                      semantic.info,
                       Colors.transparent,
                     ],
                   ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/theme/app_colors.dart';
+import '../../../core/common/context_extensions.dart';
+import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/ui/relive_bounce_tap.dart';
 
 /// 设置页胶囊单选芯片组件。
@@ -24,30 +25,50 @@ class SettingsChipOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final backgroundColor = isSelected
-        ? AppColors.relivePrimary
-        : colorScheme.surfaceContainerHighest;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+    final backgroundColor =
+        isSelected ? semantic.accent : semantic.surfaceMuted;
     final labelColor =
-        isSelected ? AppColors.reliveWhite : colorScheme.onSurface;
+        isSelected ? semantic.onAccent : semantic.textPrimary;
+    final borderColor =
+        isSelected ? semantic.accent : semantic.borderSubtle;
 
     return ReliveBounceTap(
+      semanticsButton: true,
+      semanticsSelected: isSelected,
+      semanticsLabel: label,
+      focusBorderRadius: const BorderRadius.all(Radius.circular(AppRadius.pill)),
       onTap: onTap,
-      child: Container(
-        height: 48,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: AnimatedContainer(
+        duration: AppMotion.resolveDuration(context, AppMotion.fast),
+        curve: AppMotion.standardCurve,
+        constraints: const BoxConstraints(minHeight: 44),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.xs,
+        ),
         decoration: BoxDecoration(
           color: backgroundColor,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          border: Border.all(color: borderColor, width: 1),
         ),
-        alignment: Alignment.center,
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-            color: labelColor,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            if (isSelected) ...<Widget>[
+              Icon(Icons.check, size: 16, color: labelColor),
+              const SizedBox(width: AppSpacing.xxs),
+            ],
+            Flexible(
+              child: Text(
+                label,
+                style: (textTheme.labelLarge ?? const TextStyle()).copyWith(
+                  color: labelColor,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

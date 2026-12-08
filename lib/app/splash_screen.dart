@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../core/common/context_extensions.dart';
+import '../core/theme/app_design_tokens.dart';
 
 /// 应用冷启动过渡页。
 class SplashScreen extends StatefulWidget {
@@ -30,35 +31,48 @@ class _SplashScreenState extends State<SplashScreen>
   late final Animation<double> _alphaAnimation;
   late final Animation<double> _scaleAnimation;
   Timer? _completeTimer;
+  bool _hasStarted = false;
 
   @override
   void initState() {
     super.initState();
     _alphaController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 500),
+      duration: const Duration(milliseconds: 420),
     );
     _alphaAnimation = CurvedAnimation(
       parent: _alphaController,
-      curve: Curves.fastOutSlowIn,
+      curve: AppMotion.standardCurve,
     );
 
     _scaleController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 650),
+      duration: const Duration(milliseconds: 560),
     );
-    _scaleAnimation = Tween<double>(begin: 0.92, end: 1.0).animate(
-      CurvedAnimation(parent: _scaleController, curve: Curves.easeOutBack),
+    _scaleAnimation = Tween<double>(begin: 0.94, end: 1.0).animate(
+      CurvedAnimation(parent: _scaleController, curve: AppMotion.emphasizeCurve),
     );
-
-    _alphaController.forward();
-    _scaleController.forward();
 
     _completeTimer = Timer(widget.duration, () {
       if (mounted) {
         widget.onComplete();
       }
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_hasStarted) {
+      _hasStarted = true;
+      if (AppMotion.isReduced(context)) {
+        _alphaController.value = 1.0;
+        _scaleController.value = 1.0;
+      } else {
+        _alphaController.forward();
+        _scaleController.forward();
+      }
+    }
   }
 
   @override
@@ -72,10 +86,11 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final colorScheme = Theme.of(context).colorScheme;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
 
     return Scaffold(
-      backgroundColor: colorScheme.surface,
+      backgroundColor: semantic.canvas,
       body: SafeArea(
         child: Center(
           child: AnimatedBuilder(
@@ -92,50 +107,52 @@ class _SplashScreenState extends State<SplashScreen>
                 ),
               );
             },
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(22),
-                  child: Image.asset(
-                    'assets/images/app_icon.png',
-                    width: 96,
-                    height: 96,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) {
-                      return Container(
-                        width: 96,
-                        height: 96,
-                        color: colorScheme.primaryContainer,
-                        alignment: Alignment.center,
-                        child: Icon(
-                          Icons.photo_library_outlined,
-                          size: 40,
-                          color: colorScheme.primary,
-                        ),
-                      );
-                    },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  ClipRRect(
+                    borderRadius: AppRadius.mdAll,
+                    child: Image.asset(
+                      'assets/images/app_icon.png',
+                      width: 88,
+                      height: 88,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) {
+                        return Container(
+                          width: 88,
+                          height: 88,
+                          color: semantic.accentSoft,
+                          alignment: Alignment.center,
+                          child: Icon(
+                            Icons.photo_library_outlined,
+                            size: 38,
+                            color: semantic.accent,
+                          ),
+                        );
+                      },
+                    ),
                   ),
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  l10n.appName,
-                  style: TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
-                    letterSpacing: 1.0,
+                  const SizedBox(height: AppSpacing.lg),
+                  Text(
+                    l10n.appName,
+                    textAlign: TextAlign.center,
+                    style: textTheme.displaySmall?.copyWith(
+                      color: semantic.textPrimary,
+                      letterSpacing: 0.4,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  l10n.splashSlogan,
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: colorScheme.onSurfaceVariant,
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    l10n.splashSlogan,
+                    textAlign: TextAlign.center,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: semantic.textSecondary,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

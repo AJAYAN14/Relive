@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/common/context_extensions.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_design_tokens.dart';
+import '../../../core/ui/relive_button.dart';
 import '../../../core/ui/relive_confetti.dart';
 
 /// 整理批次完成或当前条件空队列卡片状态视图。
@@ -81,7 +84,7 @@ class _OrganizeEmptyStateState extends State<OrganizeEmptyState>
     super.initState();
     _leaveController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 240),
+      duration: AppMotion.medium,
     );
     if (_isTrulyDone) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -110,36 +113,46 @@ class _OrganizeEmptyStateState extends State<OrganizeEmptyState>
     super.dispose();
   }
 
+  String _formatMonthLabel(BuildContext context, String monthKey) {
+    if (monthKey == 'All') {
+      return '';
+    }
+    final parts = monthKey.split('-');
+    if (parts.length != 2) {
+      return ' · $monthKey';
+    }
+    final year = int.tryParse(parts[0]);
+    final month = int.tryParse(parts[1]);
+    if (year == null || month == null) {
+      return ' · $monthKey';
+    }
+    final localeName = Localizations.localeOf(context).toLanguageTag();
+    return ' · ${DateFormat.yMMM(localeName).format(DateTime(year, month))}';
+  }
+
   Future<void> _showReleaseConfirmation() async {
     final l10n = context.l10n;
+    final semantic = context.semanticColors;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.reliveWhite,
-        title: Text(
-          l10n.organizeReleaseDialogTitle,
-          style: const TextStyle(color: AppColors.reliveBlack),
-        ),
-        content: Text(
-          l10n.organizeReleaseDialogContent,
-          style: TextStyle(
-            color: AppColors.reliveBlack.withValues(alpha: 0.8),
-          ),
-        ),
+        title: Text(l10n.organizeReleaseDialogTitle),
+        content: Text(l10n.organizeReleaseDialogContent),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: Text(
               l10n.organizeCancel,
-              style: const TextStyle(color: AppColors.reliveGray500),
+              style: TextStyle(color: semantic.textSecondary),
             ),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(
-              l10n.organizeConfirm,
-              style: const TextStyle(color: AppColors.reliveBlack),
+            style: FilledButton.styleFrom(
+              backgroundColor: semantic.accent,
+              foregroundColor: semantic.onAccent,
             ),
+            child: Text(l10n.organizeConfirm),
           ),
         ],
       ),
@@ -171,7 +184,9 @@ class _OrganizeEmptyStateState extends State<OrganizeEmptyState>
     setState(() {
       _isLeaving = true;
     });
-    await _leaveController.forward(from: 0.0);
+    if (!AppMotion.isReduced(context)) {
+      await _leaveController.forward(from: 0.0);
+    }
     if (!mounted) {
       return;
     }
@@ -183,14 +198,24 @@ class _OrganizeEmptyStateState extends State<OrganizeEmptyState>
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
     final size = MediaQuery.sizeOf(context);
+    final padding = MediaQuery.paddingOf(context);
     final isDone = _isTrulyDone;
+
+    final cardWidth = math.min(size.width * 0.86, AppBreakpoints.cardMaxWidth);
+    final maxAllowedHeight =
+        math.max(260.0, size.height - padding.top - padding.bottom - 200);
+    final cardHeight = math.min(
+      math.min(size.height * 0.60, AppBreakpoints.cardMaxHeight),
+      maxAllowedHeight,
+    );
 
     final folderLabel = widget.filterFolder == 'All'
         ? l10n.organizeFilterAll
         : widget.filterFolder;
-    final monthLabel =
-        widget.filterMonth != 'All' ? ' • ${widget.filterMonth}' : '';
+    final monthLabel = _formatMonthLabel(context, widget.filterMonth);
 
     return Stack(
       fit: StackFit.expand,
@@ -207,138 +232,136 @@ class _OrganizeEmptyStateState extends State<OrganizeEmptyState>
               );
             },
             child: Container(
-              width: size.width * 0.85,
-              height: size.height * 0.62,
-              margin: const EdgeInsets.only(bottom: 48),
-              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
+              width: cardWidth,
+              height: cardHeight,
+              margin: const EdgeInsets.only(bottom: AppSpacing.xl),
               decoration: BoxDecoration(
-                color: AppColors.reliveWhite,
-                borderRadius: BorderRadius.circular(24),
+                color: semantic.surface,
+                borderRadius: AppRadius.mdAll,
+                border: Border.all(color: semantic.borderSubtle),
                 boxShadow: <BoxShadow>[
                   BoxShadow(
-                    color: AppColors.reliveBlack.withValues(alpha: 0.1),
+                    color: Colors.black.withValues(alpha: 0.08),
                     blurRadius: 18,
                     offset: const Offset(0, 6),
                   ),
                 ],
               ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  Container(
-                    width: 80,
-                    height: 80,
-                    decoration: const BoxDecoration(
-                      color: AppColors.reliveGray100,
-                      shape: BoxShape.circle,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.xl,
+                      vertical: AppSpacing.xl,
                     ),
-                    child: Icon(
-                      isDone
-                          ? Icons.check_circle_outline_rounded
-                          : Icons.refresh_rounded,
-                      size: 36,
-                      color: isDone
-                          ? AppColors.reliveGreen500
-                          : AppColors.reliveBlack.withValues(alpha: 0.4),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Text(
-                    isDone
-                        ? l10n.organizeFilterCompletedTitle
-                        : l10n.organizeEmptyStateTitle,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontFamily: 'serif',
-                      color: AppColors.reliveBlack.withValues(alpha: 0.85),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    isDone
-                        ? l10n.organizeFilterCompletedSubtitle(
-                            '$folderLabel$monthLabel',
-                          )
-                        : (widget.remainingCount > 0
-                            ? l10n.organizeReadyNextBatch(widget.remainingCount)
-                            : l10n.organizeEmptyStateSubtitle),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 14,
-                      height: 1.4,
-                      color: AppColors.reliveBlack.withValues(alpha: 0.45),
-                    ),
-                  ),
-                  const SizedBox(height: 32),
-                  if (isDone) ...<Widget>[
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: _showReleaseConfirmation,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.relivePrimary,
-                          foregroundColor: AppColors.reliveWhite,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(24),
-                          ),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: math.max(
+                          0,
+                          constraints.maxHeight - AppSpacing.xl * 2,
                         ),
-                        child: _showReleasedNotice
-                            ? Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: <Widget>[
-                                  const Icon(Icons.check_rounded, size: 18),
-                                  const SizedBox(width: 8),
-                                  Text(l10n.organizeReleasedToast),
-                                ],
-                              )
-                            : Text(l10n.organizeReleaseKeptButton),
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton(
-                        onPressed: widget.onViewLikes,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.reliveBlack,
-                          side: BorderSide(
-                            color: AppColors.reliveBlack.withValues(alpha: 0.15),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          Container(
+                            width: 72,
+                            height: 72,
+                            decoration: BoxDecoration(
+                              color: isDone
+                                  ? semantic.successSoft
+                                  : semantic.surfaceMuted,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              isDone
+                                  ? Icons.check_circle_outline_rounded
+                                  : Icons.refresh_rounded,
+                              size: 34,
+                              color: isDone
+                                  ? semantic.onSuccessSoft
+                                  : semantic.textSecondary,
+                            ),
                           ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(24),
+                          const SizedBox(height: AppSpacing.lg),
+                          Text(
+                            isDone
+                                ? l10n.organizeFilterCompletedTitle
+                                : l10n.organizeEmptyStateTitle,
+                            textAlign: TextAlign.center,
+                            style: textTheme.headlineSmall?.copyWith(
+                              color: semantic.textPrimary,
+                            ),
                           ),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                        ),
-                        child: Text(l10n.organizeViewLikesButton),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextButton(
-                      onPressed: widget.onChangeFilter,
-                      child: Text(
-                        l10n.organizeChangeFilter,
-                        style: const TextStyle(color: AppColors.reliveGray500),
-                      ),
-                    ),
-                  ] else
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: _handleContinue,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.relivePrimary,
-                          foregroundColor: AppColors.reliveWhite,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(24),
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(
+                            isDone
+                                ? l10n.organizeFilterCompletedSubtitle(
+                                    '$folderLabel$monthLabel',
+                                  )
+                                : (widget.remainingCount > 0
+                                    ? l10n.organizeReadyNextBatch(
+                                        widget.remainingCount,
+                                      )
+                                    : l10n.organizeEmptyStateSubtitle),
+                            textAlign: TextAlign.center,
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: semantic.textSecondary,
+                            ),
                           ),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                        ),
-                        child: Text(l10n.organizeContinue),
+                          const SizedBox(height: AppSpacing.xl),
+                          if (isDone) ...<Widget>[
+                            ReliveButton(
+                              isPrimary: true,
+                              expandWidth: true,
+                              onTap: _showReleaseConfirmation,
+                              child: _showReleasedNotice
+                                  ? Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: <Widget>[
+                                        const Icon(
+                                          Icons.check_rounded,
+                                          size: 18,
+                                        ),
+                                        const SizedBox(width: AppSpacing.xs),
+                                        Flexible(
+                                          child: Text(
+                                            l10n.organizeReleasedToast,
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  : Text(l10n.organizeReleaseKeptButton),
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            ReliveButton(
+                              backgroundColor: semantic.surfaceMuted,
+                              foregroundColor: semantic.textPrimary,
+                              borderColor: semantic.borderSubtle,
+                              expandWidth: true,
+                              onTap: widget.onViewLikes,
+                              child: Text(l10n.organizeViewLikesButton),
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            TextButton(
+                              onPressed: widget.onChangeFilter,
+                              child: Text(
+                                l10n.organizeChangeFilter,
+                                style: TextStyle(color: semantic.textSecondary),
+                              ),
+                            ),
+                          ] else
+                            ReliveButton(
+                              isPrimary: true,
+                              expandWidth: true,
+                              onTap: _handleContinue,
+                              child: Text(l10n.organizeContinue),
+                            ),
+                        ],
                       ),
                     ),
-                ],
+                  );
+                },
               ),
             ),
           ),
@@ -346,7 +369,7 @@ class _OrganizeEmptyStateState extends State<OrganizeEmptyState>
         if (isDone)
           IgnorePointer(
             child: ReliveConfetti(
-              intensity: widget.isFullAlbumDone ? 400 : 250,
+              intensity: widget.isFullAlbumDone ? 300 : 180,
               hapticsEnabled: widget.hapticsEnabled,
             ),
           ),

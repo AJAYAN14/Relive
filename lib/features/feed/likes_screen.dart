@@ -4,7 +4,12 @@ import 'package:intl/intl.dart';
 import '../../../core/common/context_extensions.dart';
 import '../../../core/model/media_item.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_design_tokens.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../core/ui/relive_back_button.dart';
 import '../../../core/ui/relive_bounce_tap.dart';
+import '../../../core/ui/relive_button.dart';
+import '../../../core/ui/relive_responsive_scaffold.dart';
 import 'feed_controller.dart';
 import 'widgets/danmaku_overlay.dart';
 import 'widgets/feed_media_stage.dart';
@@ -67,6 +72,7 @@ class _LikesScreenState extends State<LikesScreen> {
 
   Future<void> _confirmUnlike(MediaItem item) async {
     final l10n = context.l10n;
+    final semantic = context.semanticColors;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -75,14 +81,18 @@ class _LikesScreenState extends State<LikesScreen> {
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.feedCancelButton),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
             child: Text(
-              l10n.feedLikesRemove,
-              style: const TextStyle(color: AppColors.reliveRed500),
+              l10n.feedCancelButton,
+              style: TextStyle(color: semantic.textSecondary),
             ),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: semantic.danger,
+              foregroundColor: Colors.white,
+            ),
+            child: Text(l10n.feedLikesRemove),
           ),
         ],
       ),
@@ -106,54 +116,67 @@ class _LikesScreenState extends State<LikesScreen> {
 
   Future<void> _openFolderMenu() async {
     final l10n = context.l10n;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
     final state = widget.controller.state;
     final selected = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: AppColors.reliveGray900,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+      backgroundColor: Colors.transparent,
       builder: (sheetContext) {
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              ListTile(
-                title: Text(
-                  l10n.organizeFilterAll,
-                  style: TextStyle(
-                    color: AppColors.reliveWhite,
-                    fontWeight: state.selectedLikedFolder == 'All'
-                        ? FontWeight.bold
-                        : FontWeight.normal,
-                  ),
+        return Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints:
+                const BoxConstraints(maxWidth: AppBreakpoints.modalMaxWidth),
+            child: Container(
+              decoration: BoxDecoration(
+                color: semantic.surfaceElevated,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(AppRadius.md),
                 ),
-                trailing: state.selectedLikedFolder == 'All'
-                    ? const Icon(Icons.check_rounded, color: AppColors.relivePrimary)
-                    : null,
-                onTap: () => Navigator.of(sheetContext).pop('All'),
               ),
-              ...state.likedFolderOptions.map(
-                (option) => ListTile(
-                  title: Text(
-                    '${option.name} (${option.count})',
-                    style: TextStyle(
-                      color: AppColors.reliveWhite,
-                      fontWeight: state.selectedLikedFolder == option.name
-                          ? FontWeight.bold
-                          : FontWeight.normal,
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    ListTile(
+                      title: Text(
+                        l10n.organizeFilterAll,
+                        style: textTheme.bodyLarge?.copyWith(
+                          color: semantic.textPrimary,
+                          fontWeight: state.selectedLikedFolder == 'All'
+                              ? FontWeight.w700
+                              : FontWeight.w400,
+                        ),
+                      ),
+                      trailing: state.selectedLikedFolder == 'All'
+                          ? Icon(Icons.check_rounded, color: semantic.accent)
+                          : null,
+                      onTap: () => Navigator.of(sheetContext).pop('All'),
                     ),
-                  ),
-                  trailing: state.selectedLikedFolder == option.name
-                      ? const Icon(
-                          Icons.check_rounded,
-                          color: AppColors.relivePrimary,
-                        )
-                      : null,
-                  onTap: () => Navigator.of(sheetContext).pop(option.name),
+                    ...state.likedFolderOptions.map(
+                      (option) => ListTile(
+                        title: Text(
+                          '${option.name} (${option.count})',
+                          style: textTheme.bodyLarge?.copyWith(
+                            color: semantic.textPrimary,
+                            fontWeight:
+                                state.selectedLikedFolder == option.name
+                                    ? FontWeight.w700
+                                    : FontWeight.w400,
+                          ),
+                        ),
+                        trailing: state.selectedLikedFolder == option.name
+                            ? Icon(Icons.check_rounded, color: semantic.accent)
+                            : null,
+                        onTap: () => Navigator.of(sheetContext).pop(option.name),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
         );
       },
@@ -175,7 +198,10 @@ class _LikesScreenState extends State<LikesScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
     final topPadding = MediaQuery.paddingOf(context).top;
+    final localeName = Localizations.localeOf(context).toLanguageTag();
 
     return ListenableBuilder(
       listenable: widget.controller,
@@ -184,39 +210,53 @@ class _LikesScreenState extends State<LikesScreen> {
         final items = state.likedItems;
         final safePage =
             items.isEmpty ? 0 : _currentPage.clamp(0, items.length - 1);
-        final currentItem =
-            items.isEmpty ? null : (_hydratedItems[items[safePage].id] ?? items[safePage]);
+        final currentItem = items.isEmpty
+            ? null
+            : (_hydratedItems[items[safePage].id] ?? items[safePage]);
         final currentComments = currentItem == null
             ? const <String>[]
             : widget.controller.getComments(currentItem.id);
 
         return Scaffold(
-          backgroundColor: AppColors.reliveBlack,
+          backgroundColor: AppColors.reliveCanvasDark,
           body: Stack(
             fit: StackFit.expand,
             children: <Widget>[
               if (items.isEmpty)
                 Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Icon(
-                        Icons.favorite_border_rounded,
-                        color: AppColors.reliveWhite.withValues(alpha: 0.4),
-                        size: 56,
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        state.selectedLikedFolder == 'All'
-                            ? l10n.feedLikesNoItems
-                            : l10n.feedLikesFolderNoItems,
-                        style: const TextStyle(
-                          color: AppColors.reliveWhite,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.xl,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(
+                          Icons.favorite_border_rounded,
+                          color: Colors.white.withValues(alpha: 0.45),
+                          size: 56,
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: AppSpacing.md),
+                        Text(
+                          state.selectedLikedFolder == 'All'
+                              ? l10n.feedLikesNoItems
+                              : l10n.feedLikesFolderNoItems,
+                          textAlign: TextAlign.center,
+                          style: textTheme.titleMedium?.copyWith(
+                            color: Colors.white,
+                          ),
+                        ),
+                        if (state.selectedLikedFolder != 'All') ...<Widget>[
+                          const SizedBox(height: AppSpacing.lg),
+                          ReliveButton(
+                            isPrimary: true,
+                            onTap: () =>
+                                widget.controller.selectLikedFolder('All'),
+                            child: Text(l10n.organizeFilterAll),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 )
               else
@@ -249,107 +289,157 @@ class _LikesScreenState extends State<LikesScreen> {
                   enabled: state.isDanmakuEnabled,
                 ),
               Positioned(
-                top: topPadding + 10,
-                left: 16,
-                right: 16,
-                child: Row(
-                  children: <Widget>[
-                    ReliveBounceTap(
-                      onTap: widget.onBack,
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: AppColors.reliveBlack.withValues(alpha: 0.45),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.arrow_back_rounded,
-                          color: AppColors.reliveWhite,
-                          semanticLabel: l10n.feedLikesBack,
-                        ),
+                top: 0,
+                left: 0,
+                right: 0,
+                child: IgnorePointer(
+                  child: Container(
+                    height: topPadding + 96,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: <Color>[
+                          Colors.black.withValues(alpha: 0.65),
+                          Colors.transparent,
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: state.likedFolderOptions.isNotEmpty
-                            ? _openFolderMenu
-                            : null,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            Flexible(
-                              child: Text(
-                                state.selectedLikedFolder == 'All'
-                                    ? l10n.feedLikesTitle
-                                    : state.selectedLikedFolder,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: AppColors.reliveWhite,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: topPadding + AppSpacing.xs,
+                left: 0,
+                right: 0,
+                child: ReliveResponsiveContainer(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      ReliveBackButton(
+                        overlayStyle: true,
+                        tooltip: l10n.feedLikesBack,
+                        onTap: widget.onBack,
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      Expanded(
+                        child: ReliveBounceTap(
+                          enabled: state.likedFolderOptions.isNotEmpty,
+                          semanticsButton: state.likedFolderOptions.isNotEmpty,
+                          semanticsLabel: state.selectedLikedFolder == 'All'
+                              ? l10n.feedLikesTitle
+                              : state.selectedLikedFolder,
+                          focusBorderRadius: AppRadius.smAll,
+                          onTap: _openFolderMenu,
+                          child: Container(
+                            constraints: const BoxConstraints(minHeight: 44),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.xs,
                             ),
-                            if (state.likedFolderOptions.isNotEmpty)
-                              const Icon(
-                                Icons.keyboard_arrow_down_rounded,
-                                color: AppColors.reliveWhite,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    ReliveBounceTap(
-                      onTap: () => widget.controller.setDanmakuEnabled(
-                        !state.isDanmakuEnabled,
-                      ),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 7,
-                        ),
-                        decoration: BoxDecoration(
-                          color: state.isDanmakuEnabled
-                              ? AppColors.relivePrimary
-                              : AppColors.reliveBlack.withValues(alpha: 0.45),
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: AppColors.reliveWhite.withValues(alpha: 0.25),
-                          ),
-                        ),
-                        child: Text(
-                          l10n.feedLikesDanmaku,
-                          style: const TextStyle(
-                            color: AppColors.reliveWhite,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Flexible(
+                                  child: Tooltip(
+                                    message: state.selectedLikedFolder == 'All'
+                                        ? l10n.feedLikesTitle
+                                        : state.selectedLikedFolder,
+                                    child: Text(
+                                      state.selectedLikedFolder == 'All'
+                                          ? l10n.feedLikesTitle
+                                          : state.selectedLikedFolder,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: textTheme.titleMedium?.copyWith(
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                if (state.likedFolderOptions.isNotEmpty)
+                                  const Icon(
+                                    Icons.keyboard_arrow_down_rounded,
+                                    color: Colors.white,
+                                  ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    ReliveBounceTap(
-                      onTap: () => widget.controller.toggleMute(),
-                      child: Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: AppColors.reliveBlack.withValues(alpha: 0.45),
-                          shape: BoxShape.circle,
+                      const SizedBox(width: AppSpacing.xs),
+                      ReliveBounceTap(
+                        semanticsButton: true,
+                        semanticsSelected: state.isDanmakuEnabled,
+                        semanticsLabel: l10n.feedLikesDanmaku,
+                        focusBorderRadius: const BorderRadius.all(
+                          Radius.circular(AppRadius.pill),
                         ),
-                        child: Icon(
-                          state.isMuted
-                              ? Icons.volume_off_rounded
-                              : Icons.volume_up_rounded,
-                          color: AppColors.reliveWhite,
-                          size: 18,
+                        onTap: () => widget.controller.setDanmakuEnabled(
+                          !state.isDanmakuEnabled,
+                        ),
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 44),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm,
+                            vertical: AppSpacing.xs,
+                          ),
+                          decoration: BoxDecoration(
+                            color: state.isDanmakuEnabled
+                                ? semantic.accent
+                                : semantic.scrim,
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
+                            border: Border.all(
+                              color: state.isDanmakuEnabled
+                                  ? semantic.accent
+                                  : Colors.white.withValues(alpha: 0.25),
+                            ),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            l10n.feedLikesDanmaku,
+                            style: textTheme.labelMedium?.copyWith(
+                              color: state.isDanmakuEnabled
+                                  ? semantic.onAccent
+                                  : Colors.white,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: AppSpacing.xs),
+                      ReliveBounceTap(
+                        semanticsButton: true,
+                        semanticsLabel: state.isMuted
+                            ? l10n.feedSoundMuted
+                            : l10n.feedSoundUnmuted,
+                        focusBorderRadius: const BorderRadius.all(
+                          Radius.circular(AppRadius.pill),
+                        ),
+                        onTap: () => widget.controller.toggleMute(),
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: semantic.scrim,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.22),
+                            ),
+                          ),
+                          child: Icon(
+                            state.isMuted
+                                ? Icons.volume_off_rounded
+                                : Icons.volume_up_rounded,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               if (currentItem != null)
@@ -358,143 +448,147 @@ class _LikesScreenState extends State<LikesScreen> {
                   right: 0,
                   bottom: 0,
                   child: Container(
-                    padding: const EdgeInsets.fromLTRB(20, 48, 16, 36),
+                    padding: const EdgeInsets.only(
+                      top: AppSpacing.xxl,
+                      bottom: AppSpacing.xl,
+                    ),
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                         colors: <Color>[
                           Colors.transparent,
-                          AppColors.reliveBlack.withValues(alpha: 0.85),
+                          Colors.black.withValues(alpha: 0.85),
                         ],
                       ),
                     ),
                     child: SafeArea(
                       top: false,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: <Widget>[
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                      child: ReliveResponsiveContainer(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.lg,
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: <Widget>[
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Text(
+                                    DateFormat.yMMMd(localeName).format(
+                                      DateTime.fromMillisecondsSinceEpoch(
+                                        currentItem.dateAdded * 1000,
+                                      ),
+                                    ),
+                                    style: AppTypography.tabular(
+                                      textTheme.titleMedium?.copyWith(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: AppSpacing.xxs),
+                                  Tooltip(
+                                    message: currentItem.location.isNotEmpty
+                                        ? currentItem.location
+                                        : l10n.feedLikesUnknownLocation,
+                                    child: Text(
+                                      currentItem.location.isNotEmpty
+                                          ? currentItem.location
+                                          : l10n.feedLikesUnknownLocation,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: textTheme.bodySmall?.copyWith(
+                                        color:
+                                            Colors.white.withValues(alpha: 0.78),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.md),
+                            Column(
                               mainAxisSize: MainAxisSize.min,
                               children: <Widget>[
-                                Text(
-                                  DateFormat('yyyy.MM.dd').format(
-                                    DateTime.fromMillisecondsSinceEpoch(
-                                      currentItem.dateAdded * 1000,
-                                    ),
-                                  ),
-                                  style: const TextStyle(
-                                    color: AppColors.reliveWhite,
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                                _LikesCircleButton(
+                                  icon: Icons.favorite_rounded,
+                                  iconColor: semantic.danger,
+                                  label: l10n.feedLikesRemoveLike,
+                                  onTap: () => _confirmUnlike(currentItem),
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  currentItem.location.isNotEmpty
-                                      ? currentItem.location
-                                      : l10n.feedLikesUnknownLocation,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: AppColors.reliveWhite
-                                        .withValues(alpha: 0.72),
-                                    fontSize: 13,
+                                const SizedBox(height: AppSpacing.md),
+                                ReliveBounceTap(
+                                  semanticsButton: true,
+                                  semanticsLabel:
+                                      '${l10n.feedLikesCommentsHeader} (${currentComments.length})',
+                                  focusBorderRadius: const BorderRadius.all(
+                                    Radius.circular(AppRadius.pill),
                                   ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              ReliveBounceTap(
-                                onTap: () => _confirmUnlike(currentItem),
-                                child: Container(
-                                  width: 46,
-                                  height: 46,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.reliveBlack
-                                        .withValues(alpha: 0.45),
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Icon(
-                                    Icons.favorite_rounded,
-                                    color: AppColors.reliveRed500,
-                                    semanticLabel: l10n.feedLikesRemoveLike,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              ReliveBounceTap(
-                                onTap: () => _openCommentsSheet(currentItem),
-                                child: Stack(
-                                  clipBehavior: Clip.none,
-                                  children: <Widget>[
-                                    Container(
-                                      width: 46,
-                                      height: 46,
-                                      decoration: BoxDecoration(
-                                        color: AppColors.reliveBlack
-                                            .withValues(alpha: 0.45),
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: const Icon(
-                                        Icons.chat_bubble_outline_rounded,
-                                        color: AppColors.reliveWhite,
-                                      ),
-                                    ),
-                                    if (currentComments.isNotEmpty)
-                                      Positioned(
-                                        right: -2,
-                                        top: -2,
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 5,
-                                            vertical: 2,
+                                  onTap: () => _openCommentsSheet(currentItem),
+                                  child: Stack(
+                                    clipBehavior: Clip.none,
+                                    children: <Widget>[
+                                      Container(
+                                        width: 48,
+                                        height: 48,
+                                        decoration: BoxDecoration(
+                                          color: semantic.scrim,
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: Colors.white
+                                                .withValues(alpha: 0.22),
                                           ),
-                                          decoration: BoxDecoration(
-                                            color: AppColors.relivePrimary,
-                                            borderRadius:
-                                                BorderRadius.circular(10),
-                                          ),
-                                          child: Text(
-                                            '${currentComments.length}',
-                                            style: const TextStyle(
-                                              color: AppColors.reliveWhite,
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.bold,
+                                        ),
+                                        child: const Icon(
+                                          Icons.chat_bubble_outline_rounded,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                      if (currentComments.isNotEmpty)
+                                        PositionedDirectional(
+                                          end: -2,
+                                          top: -2,
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: semantic.accent,
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                AppRadius.pill,
+                                              ),
+                                            ),
+                                            child: Text(
+                                              '${currentComments.length}',
+                                              style: AppTypography.tabular(
+                                                textTheme.labelSmall?.copyWith(
+                                                  color: semantic.onAccent,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
                                             ),
                                           ),
                                         ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              ReliveBounceTap(
-                                onTap: () =>
-                                    widget.controller.shareMedia(currentItem),
-                                child: Container(
-                                  width: 46,
-                                  height: 46,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.reliveBlack
-                                        .withValues(alpha: 0.45),
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Icon(
-                                    Icons.share_outlined,
-                                    color: AppColors.reliveWhite,
-                                    semanticLabel: l10n.feedShare,
+                                    ],
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ],
+                                const SizedBox(height: AppSpacing.md),
+                                _LikesCircleButton(
+                                  icon: Icons.share_outlined,
+                                  iconColor: Colors.white,
+                                  label: l10n.feedShare,
+                                  onTap: () => widget.controller
+                                      .shareMedia(currentItem),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -503,6 +597,44 @@ class _LikesScreenState extends State<LikesScreen> {
           ),
         );
       },
+    );
+  }
+}
+
+class _LikesCircleButton extends StatelessWidget {
+  const _LikesCircleButton({
+    required this.icon,
+    required this.iconColor,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final semantic = context.semanticColors;
+    return ReliveBounceTap(
+      semanticsButton: true,
+      semanticsLabel: label,
+      focusBorderRadius:
+          const BorderRadius.all(Radius.circular(AppRadius.pill)),
+      onTap: onTap,
+      child: Container(
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(
+          color: semantic.scrim,
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.22),
+          ),
+        ),
+        child: Icon(icon, color: iconColor),
+      ),
     );
   }
 }

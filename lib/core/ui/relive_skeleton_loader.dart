@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_colors.dart';
+import '../common/context_extensions.dart';
+import '../theme/app_design_tokens.dart';
 
-/// 骨架屏微光扫光渐变加载占位组件。
+/// 骨架屏微光扫光渐变加载占位组件，自动适配深浅主题与系统减弱动态效果。
 class ReliveSkeletonLoader extends StatefulWidget {
   /// 创建一个骨架屏占位组件。
   const ReliveSkeletonLoader({
@@ -44,11 +45,23 @@ class _ReliveSkeletonLoaderState extends State<ReliveSkeletonLoader>
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1200),
-    )..repeat();
+    );
     _shimmerAnimation = CurvedAnimation(
       parent: _controller,
       curve: Curves.fastOutSlowIn,
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AppMotion.isReduced(context)) {
+      if (_controller.isAnimating) {
+        _controller.stop();
+      }
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
   }
 
   @override
@@ -59,9 +72,20 @@ class _ReliveSkeletonLoaderState extends State<ReliveSkeletonLoader>
 
   @override
   Widget build(BuildContext context) {
-    final base = widget.baseColor ?? AppColors.reliveGray200.withValues(alpha: 0.3);
-    final highlight =
-        widget.highlightColor ?? AppColors.reliveGray100.withValues(alpha: 0.6);
+    final semantic = context.semanticColors;
+    final base = widget.baseColor ?? semantic.surfaceMuted;
+    final highlight = widget.highlightColor ?? semantic.surfaceElevated;
+
+    if (AppMotion.isReduced(context)) {
+      return Container(
+        width: widget.width,
+        height: widget.height,
+        decoration: BoxDecoration(
+          color: base,
+          borderRadius: widget.borderRadius,
+        ),
+      );
+    }
 
     return AnimatedBuilder(
       animation: _shimmerAnimation,

@@ -394,9 +394,7 @@ class _TabPlaceholderScreen extends StatelessWidget {
         child: Center(
           child: Text(
             titleBuilder(context),
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
+            style: context.textTheme.titleLarge?.copyWith(
               color: colorScheme.onSurface,
             ),
           ),

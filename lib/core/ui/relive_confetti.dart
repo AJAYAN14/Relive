@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/app_design_tokens.dart';
 
 class _ConfettiParticle {
   const _ConfettiParticle({
@@ -21,7 +22,7 @@ class _ConfettiParticle {
   final double rotationSpeed;
 }
 
-/// 庆祝撒花粒子动画画布组件。
+/// 庆祝撒花粒子动画画布组件，支持系统减弱动态效果降级。
 class ReliveConfetti extends StatefulWidget {
   /// 创建一个粒子撒花动画组件。
   const ReliveConfetti({
@@ -55,6 +56,7 @@ class _ReliveConfettiState extends State<ReliveConfetti>
   late final AnimationController _controller;
   late List<_ConfettiParticle> _particles;
   late double _maxDurationSec;
+  bool _hasPlayedInitial = false;
 
   @override
   void initState() {
@@ -65,7 +67,15 @@ class _ReliveConfettiState extends State<ReliveConfetti>
       vsync: this,
       duration: Duration(milliseconds: (_maxDurationSec * 1000).round()),
     );
-    _play();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_hasPlayedInitial) {
+      _hasPlayedInitial = true;
+      _play();
+    }
   }
 
   @override
@@ -98,6 +108,10 @@ class _ReliveConfettiState extends State<ReliveConfetti>
   }
 
   void _play() {
+    if (AppMotion.isReduced(context)) {
+      _controller.value = 1.0;
+      return;
+    }
     if (widget.hapticsEnabled) {
       HapticFeedback.mediumImpact();
     }
@@ -112,6 +126,9 @@ class _ReliveConfettiState extends State<ReliveConfetti>
 
   @override
   Widget build(BuildContext context) {
+    if (AppMotion.isReduced(context)) {
+      return const SizedBox.shrink();
+    }
     return RepaintBoundary(
       child: IgnorePointer(
         child: AnimatedBuilder(
@@ -163,7 +180,8 @@ class _ConfettiPainter extends CustomPainter {
         continue;
       }
 
-      final angleRad = (p.rotation + p.rotationSpeed * timeSec * 10) * math.pi / 180;
+      final angleRad =
+          (p.rotation + p.rotationSpeed * timeSec * 10) * math.pi / 180;
       paint.color = p.color.withValues(alpha: alpha);
 
       canvas.save();

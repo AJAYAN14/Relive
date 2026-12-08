@@ -1,12 +1,15 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/common/context_extensions.dart';
 import '../../../core/model/media_item.dart';
 import '../../../core/model/relive_result.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_design_tokens.dart';
+import '../../../core/theme/app_typography.dart';
 import '../../../core/ui/relive_bounce_tap.dart';
+import '../../../core/ui/relive_responsive_scaffold.dart';
 import '../../../core/ui/relive_staggered_reveal.dart';
 import '../../../core/ui/relive_thumbnail.dart';
 import '../model/organize_models.dart';
@@ -80,10 +83,30 @@ class _FilterSheetState extends State<FilterSheet> {
     }
   }
 
+  String _formatMonthDisplay(BuildContext context, String monthKey) {
+    if (monthKey.toLowerCase() == 'all') {
+      return context.l10n.organizeFilterAll;
+    }
+    final parts = monthKey.split('-');
+    if (parts.length != 2) {
+      return monthKey;
+    }
+    final year = int.tryParse(parts[0]);
+    final month = int.tryParse(parts[1]);
+    if (year == null || month == null) {
+      return monthKey;
+    }
+    final localeName = Localizations.localeOf(context).toLanguageTag();
+    return DateFormat.yMMMM(localeName).format(DateTime(year, month));
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
     final haptics = widget.controller.isHapticsEnabled;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     final typeOptions = <(String, String)>[
       ('All', l10n.organizeFilterAll),
@@ -93,247 +116,239 @@ class _FilterSheetState extends State<FilterSheet> {
     ];
 
     return Material(
-      color: AppColors.reliveWhite,
-      child: SafeArea(
-        child: Column(
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-              child: Stack(
-                alignment: Alignment.center,
-                children: <Widget>[
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: ReliveBounceTap(
-                      hapticsEnabled: haptics,
-                      onTap: widget.onBack,
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: AppColors.reliveBlack.withValues(alpha: 0.05),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.arrow_back_rounded,
-                          color: AppColors.reliveBlack,
-                          semanticLabel: l10n.organizeBack,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Text(
-                    l10n.organizeFilterTitle,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.reliveBlack,
-                    ),
-                  ),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: () => widget.onApply(
-                        _selectedFolder,
-                        _selectedType,
-                        _selectedMonth,
-                      ),
-                      child: Text(
-                        l10n.organizeFilterApply,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.reliveBlack,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+      color: semantic.canvas,
+      child: Column(
+        children: <Widget>[
+          RelivePageHeader(
+            title: l10n.organizeFilterTitle,
+            backTooltip: l10n.organizeBack,
+            onBack: widget.onBack,
+            trailing: FilledButton(
+              onPressed: () => widget.onApply(
+                _selectedFolder,
+                _selectedType,
+                _selectedMonth,
               ),
+              style: FilledButton.styleFrom(
+                backgroundColor: semantic.accent,
+                foregroundColor: semantic.onAccent,
+                minimumSize: const Size(0, 40),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.xs,
+                ),
+                shape: const StadiumBorder(),
+              ),
+              child: Text(l10n.organizeFilterApply),
             ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 48),
-                children: <Widget>[
-                  ReliveStaggeredReveal(
-                    index: 0,
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 14),
-                      child: Text(
-                        l10n.organizeFilterMonth,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.reliveBlack,
-                        ),
-                      ),
-                    ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.only(
+                top: AppSpacing.xs,
+                bottom: AppSpacing.xxl + bottomInset,
+              ),
+              children: <Widget>[
+                ReliveResponsiveContainer(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.lg,
                   ),
-                  ReliveStaggeredReveal(
-                    index: 1,
-                    child: ReliveBounceTap(
-                      hapticsEnabled: haptics,
-                      onTap: widget.onSelectMonth,
-                      child: Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: AppColors.reliveGray100,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Row(
-                          children: <Widget>[
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: <Widget>[
-                                  Text(
-                                    _selectedMonth.toLowerCase() == 'all'
-                                        ? l10n.organizeFilterAll
-                                        : _selectedMonth,
-                                    style: const TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w500,
-                                      color: AppColors.reliveBlack,
-                                    ),
-                                  ),
-                                  if (_selectedMonth.toLowerCase() == 'all')
-                                    Text(
-                                      l10n.organizeSelectSpecificMonth,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: AppColors.reliveBlack
-                                            .withValues(alpha: 0.5),
-                                      ),
-                                    ),
-                                ],
-                              ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      ReliveStaggeredReveal(
+                        index: 0,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                          child: Text(
+                            l10n.organizeFilterMonth,
+                            style: textTheme.titleMedium?.copyWith(
+                              color: semantic.textPrimary,
                             ),
-                            if (_selectedMonth.toLowerCase() != 'all')
-                              IconButton(
-                                onPressed: () {
-                                  setState(() {
-                                    _selectedMonth = 'All';
-                                  });
-                                  widget.onClearMonth?.call();
-                                },
-                                icon: Icon(
-                                  Icons.close_rounded,
-                                  color: AppColors.reliveBlack
-                                      .withValues(alpha: 0.6),
+                          ),
+                        ),
+                      ),
+                      ReliveStaggeredReveal(
+                        index: 1,
+                        child: ReliveBounceTap(
+                          hapticsEnabled: haptics,
+                          semanticsButton: true,
+                          semanticsLabel: l10n.organizeFilterMonth,
+                          focusBorderRadius: AppRadius.mdAll,
+                          onTap: widget.onSelectMonth,
+                          child: Container(
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            decoration: BoxDecoration(
+                              color: semantic.surface,
+                              borderRadius: AppRadius.mdAll,
+                              border: Border.all(color: semantic.borderSubtle),
+                            ),
+                            child: Row(
+                              children: <Widget>[
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: <Widget>[
+                                      Text(
+                                        _formatMonthDisplay(
+                                          context,
+                                          _selectedMonth,
+                                        ),
+                                        style: textTheme.titleMedium?.copyWith(
+                                          color: semantic.textPrimary,
+                                        ),
+                                      ),
+                                      if (_selectedMonth.toLowerCase() == 'all')
+                                        Padding(
+                                          padding: const EdgeInsets.only(top: 2),
+                                          child: Text(
+                                            l10n.organizeSelectSpecificMonth,
+                                            style: textTheme.bodySmall?.copyWith(
+                                              color: semantic.textSecondary,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
                                 ),
-                                tooltip: l10n.organizeClearMonth,
-                              )
-                            else
-                              Icon(
-                                Icons.arrow_forward_ios_rounded,
-                                size: 16,
-                                color: AppColors.reliveBlack
-                                    .withValues(alpha: 0.4),
-                              ),
-                          ],
+                                if (_selectedMonth.toLowerCase() != 'all')
+                                  IconButton(
+                                    onPressed: () {
+                                      setState(() {
+                                        _selectedMonth = 'All';
+                                      });
+                                      widget.onClearMonth?.call();
+                                    },
+                                    icon: Icon(
+                                      Icons.close_rounded,
+                                      color: semantic.textSecondary,
+                                    ),
+                                    tooltip: l10n.organizeClearMonth,
+                                  )
+                                else
+                                  Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: semantic.textSecondary,
+                                  ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  ReliveStaggeredReveal(
-                    index: 2,
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 14),
-                      child: Text(
-                        l10n.organizeFilterType,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.reliveBlack,
+                      const SizedBox(height: AppSpacing.xl),
+                      ReliveStaggeredReveal(
+                        index: 2,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                          child: Text(
+                            l10n.organizeFilterType,
+                            style: textTheme.titleMedium?.copyWith(
+                              color: semantic.textPrimary,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                  ReliveStaggeredReveal(
-                    index: 3,
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: typeOptions.map((entry) {
-                          final selected = _selectedType.toLowerCase() ==
-                              entry.$1.toLowerCase();
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: ChoiceChip(
-                              selected: selected,
-                              label: Text(entry.$2),
-                              showCheckmark: false,
-                              labelStyle: TextStyle(
-                                color: selected
-                                    ? AppColors.reliveWhite
-                                    : AppColors.reliveBlack,
-                                fontWeight: FontWeight.w500,
+                      ReliveStaggeredReveal(
+                        index: 3,
+                        child: Wrap(
+                          spacing: AppSpacing.xs,
+                          runSpacing: AppSpacing.xs,
+                          children: typeOptions.map((entry) {
+                            final selected = _selectedType.toLowerCase() ==
+                                entry.$1.toLowerCase();
+                            return ReliveBounceTap(
+                              hapticsEnabled: haptics,
+                              semanticsButton: true,
+                              semanticsSelected: selected,
+                              semanticsLabel: entry.$2,
+                              focusBorderRadius: const BorderRadius.all(
+                                Radius.circular(AppRadius.pill),
                               ),
-                              selectedColor: AppColors.reliveBlack,
-                              backgroundColor: AppColors.reliveGray100,
-                              side: BorderSide.none,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              onSelected: (_) {
+                              onTap: () {
                                 setState(() {
                                   _selectedType = entry.$1;
                                 });
                               },
-                            ),
-                          );
-                        }).toList(growable: false),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  ReliveStaggeredReveal(
-                    index: 4,
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 14),
-                      child: Text(
-                        l10n.organizeFilterFolder,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.reliveBlack,
+                              child: Container(
+                                constraints: const BoxConstraints(minHeight: 40),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.md,
+                                  vertical: AppSpacing.xs,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? semantic.accent
+                                      : semantic.surface,
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.pill),
+                                  border: Border.all(
+                                    color: selected
+                                        ? semantic.accent
+                                        : semantic.borderSubtle,
+                                  ),
+                                ),
+                                child: Text(
+                                  entry.$2,
+                                  style: textTheme.labelLarge?.copyWith(
+                                    color: selected
+                                        ? semantic.onAccent
+                                        : semantic.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            );
+                          }).toList(growable: false),
                         ),
                       ),
-                    ),
-                  ),
-                  ...List<Widget>.generate(widget.folderList.length, (index) {
-                    final folder = widget.folderList[index];
-                    final isSelected = _selectedFolder.toLowerCase() ==
-                        folder.name.toLowerCase();
-                    return ReliveStaggeredReveal(
-                      key: ValueKey<String>('filter_folder_${folder.name}'),
-                      index: index < 6 ? 5 + index : 1,
-                      child: _FilterFolderCard(
-                        folder: folder,
-                        displayName: folder.name == 'All'
-                            ? l10n.organizeFilterAll
-                            : folder.name,
-                        isSelected: isSelected,
-                        controller: widget.controller,
-                        onTap: () {
-                          setState(() {
-                            _selectedFolder = folder.name;
-                          });
-                          widget.onApply(
-                            folder.name,
-                            _selectedType,
-                            _selectedMonth,
-                          );
-                        },
+                      const SizedBox(height: AppSpacing.xl),
+                      ReliveStaggeredReveal(
+                        index: 4,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                          child: Text(
+                            l10n.organizeFilterFolder,
+                            style: textTheme.titleMedium?.copyWith(
+                              color: semantic.textPrimary,
+                            ),
+                          ),
+                        ),
                       ),
-                    );
-                  }),
-                ],
-              ),
+                      ...List<Widget>.generate(widget.folderList.length,
+                          (index) {
+                        final folder = widget.folderList[index];
+                        final isSelected = _selectedFolder.toLowerCase() ==
+                            folder.name.toLowerCase();
+                        return ReliveStaggeredReveal(
+                          key: ValueKey<String>('filter_folder_${folder.name}'),
+                          index: index < 6 ? 5 + index : 1,
+                          child: _FilterFolderCard(
+                            folder: folder,
+                            displayName: folder.name == 'All'
+                                ? l10n.organizeFilterAll
+                                : folder.name,
+                            isSelected: isSelected,
+                            controller: widget.controller,
+                            onTap: () {
+                              setState(() {
+                                _selectedFolder = folder.name;
+                              });
+                              widget.onApply(
+                                folder.name,
+                                _selectedType,
+                                _selectedMonth,
+                              );
+                            },
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -368,23 +383,31 @@ class _FilterFolderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const totalSlots = 7;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+    const totalSlots = 6;
     final previewsToShow =
-        folder.previews.length > 6 ? 6 : folder.previews.length;
-    final hasOverflow = folder.count > 6;
+        folder.previews.length > 5 ? 5 : folder.previews.length;
+    final hasOverflow = folder.count > 5;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
       child: ReliveBounceTap(
         hapticsEnabled: controller.isHapticsEnabled,
+        semanticsButton: true,
+        semanticsSelected: isSelected,
+        semanticsLabel: '$displayName (${folder.count})',
+        focusBorderRadius: AppRadius.mdAll,
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(AppSpacing.md),
           decoration: BoxDecoration(
-            color: isSelected
-                ? AppColors.reliveBlack.withValues(alpha: 0.12)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(16),
+            color: isSelected ? semantic.accentSoft : semantic.surface,
+            borderRadius: AppRadius.mdAll,
+            border: Border.all(
+              color: isSelected ? semantic.accent : semantic.borderSubtle,
+              width: isSelected ? 1.5 : 1,
+            ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -394,37 +417,43 @@ class _FilterFolderCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       '$displayName (${folder.count})',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight:
-                            isSelected ? FontWeight.bold : FontWeight.w500,
-                        color: AppColors.reliveBlack,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.tabular(
+                        textTheme.titleSmall?.copyWith(
+                          color: isSelected
+                              ? semantic.onAccentSoft
+                              : semantic.textPrimary,
+                          fontWeight:
+                              isSelected ? FontWeight.w700 : FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
                   if (isSelected)
-                    const Icon(
-                      Icons.check_rounded,
+                    Icon(
+                      Icons.check_circle_rounded,
                       size: 20,
-                      color: AppColors.reliveBlack,
+                      color: semantic.accent,
                     ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.xs),
               Row(
                 children: List<Widget>.generate(totalSlots, (slot) {
+                  final endPad = slot == totalSlots - 1 ? 0.0 : 6.0;
                   if (slot < previewsToShow) {
                     final item = folder.previews[slot];
                     return Expanded(
                       child: Padding(
-                        padding: EdgeInsets.only(right: slot == 6 ? 0 : 4),
+                        padding: EdgeInsetsDirectional.only(end: endPad),
                         child: AspectRatio(
                           aspectRatio: 1,
                           child: ReliveThumbnail(
                             cacheKey: 'filter_${item.id}',
                             cacheWidth: 200,
                             cacheHeight: 200,
-                            borderRadius: BorderRadius.circular(4),
+                            borderRadius: BorderRadius.circular(8),
                             loader: () => _loadThumb(item),
                           ),
                         ),
@@ -433,16 +462,16 @@ class _FilterFolderCard extends StatelessWidget {
                   }
 
                   if (hasOverflow && slot == previewsToShow) {
-                    final remaining = folder.count - 6;
+                    final remaining = folder.count - 5;
                     final overflowItem =
-                        folder.previews.length > 6 ? folder.previews[6] : null;
+                        folder.previews.length > 5 ? folder.previews[5] : null;
                     return Expanded(
                       child: Padding(
-                        padding: EdgeInsets.only(right: slot == 6 ? 0 : 4),
+                        padding: EdgeInsetsDirectional.only(end: endPad),
                         child: AspectRatio(
                           aspectRatio: 1,
                           child: ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
+                            borderRadius: BorderRadius.circular(8),
                             child: Stack(
                               fit: StackFit.expand,
                               children: <Widget>[
@@ -454,16 +483,16 @@ class _FilterFolderCard extends StatelessWidget {
                                     loader: () => _loadThumb(overflowItem),
                                   ),
                                 ColoredBox(
-                                  color: AppColors.reliveBlack
-                                      .withValues(alpha: 0.6),
+                                  color: semantic.scrim,
                                   child: Center(
                                     child: Text(
                                       '+$remaining',
                                       maxLines: 1,
-                                      style: TextStyle(
-                                        color: AppColors.reliveWhite,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: remaining > 999 ? 10 : 12,
+                                      style: AppTypography.tabular(
+                                        textTheme.labelMedium?.copyWith(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w700,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -478,7 +507,7 @@ class _FilterFolderCard extends StatelessWidget {
 
                   return Expanded(
                     child: Padding(
-                      padding: EdgeInsets.only(right: slot == 6 ? 0 : 4),
+                      padding: EdgeInsetsDirectional.only(end: endPad),
                       child: const AspectRatio(
                         aspectRatio: 1,
                         child: SizedBox.shrink(),

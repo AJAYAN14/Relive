@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../core/common/context_extensions.dart';
 import '../core/preferences/preferences_service.dart';
-import '../core/theme/app_colors.dart';
+import '../core/theme/app_design_tokens.dart';
 import '../core/ui/relive_bounce_tap.dart';
 
 /// 主界面底部浮空胶囊导航容器。
@@ -26,11 +26,27 @@ class AppShellScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
-    final tabs = <({IconData icon, String label})>[
-      (icon: Icons.layers_outlined, label: l10n.navOrganize),
-      (icon: Icons.motion_photos_on_outlined, label: l10n.navLiveFeed),
-      (icon: Icons.bar_chart_outlined, label: l10n.navStats),
-      (icon: Icons.settings_outlined, label: l10n.navSettings),
+    final tabs = <({IconData icon, IconData activeIcon, String label})>[
+      (
+        icon: Icons.layers_outlined,
+        activeIcon: Icons.layers_rounded,
+        label: l10n.navOrganize,
+      ),
+      (
+        icon: Icons.motion_photos_on_outlined,
+        activeIcon: Icons.motion_photos_on_rounded,
+        label: l10n.navLiveFeed,
+      ),
+      (
+        icon: Icons.bar_chart_outlined,
+        activeIcon: Icons.bar_chart_rounded,
+        label: l10n.navStats,
+      ),
+      (
+        icon: Icons.settings_outlined,
+        activeIcon: Icons.settings_rounded,
+        label: l10n.navSettings,
+      ),
     ];
 
     return Scaffold(
@@ -38,21 +54,32 @@ class AppShellScreen extends StatelessWidget {
         children: <Widget>[
           Positioned.fill(child: navigationShell),
           Positioned(
-            left: 24,
-            right: 24,
-            bottom: 28 + bottomPadding,
-            child: _FloatingBottomBar(
-              currentIndex: navigationShell.currentIndex,
-              tabs: tabs,
-              onTabSelected: (index) {
-                if (preferences?.isHapticsEnabled ?? true) {
-                  HapticFeedback.mediumImpact();
-                }
-                navigationShell.goBranch(
-                  index,
-                  initialLocation: index == navigationShell.currentIndex,
-                );
-              },
+            left: AppSpacing.lg,
+            right: AppSpacing.lg,
+            bottom: AppSpacing.xl + bottomPadding,
+            child: SafeArea(
+              top: false,
+              bottom: false,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: AppBreakpoints.floatingNavMaxWidth,
+                  ),
+                  child: _FloatingBottomBar(
+                    currentIndex: navigationShell.currentIndex,
+                    tabs: tabs,
+                    onTabSelected: (index) {
+                      if (preferences?.isHapticsEnabled ?? true) {
+                        HapticFeedback.mediumImpact();
+                      }
+                      navigationShell.goBranch(
+                        index,
+                        initialLocation: index == navigationShell.currentIndex,
+                      );
+                    },
+                  ),
+                ),
+              ),
             ),
           ),
         ],
@@ -69,68 +96,76 @@ class _FloatingBottomBar extends StatelessWidget {
   });
 
   final int currentIndex;
-  final List<({IconData icon, String label})> tabs;
+  final List<({IconData icon, IconData activeIcon, String label})> tabs;
   final ValueChanged<int> onTabSelected;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final containerColor = isDark
-        ? AppColors.reliveDarkNavBackground.withValues(alpha: 0.94)
-        : AppColors.reliveWhite.withValues(alpha: 0.94);
-    final borderColor = colorScheme.onSurface.withValues(alpha: 0.06);
+    final containerColor = semantic.navSurface.withValues(alpha: 0.96);
+    final animDuration = AppMotion.resolveDuration(context, AppMotion.fast);
 
     return Material(
       color: containerColor,
-      elevation: 8,
-      shadowColor: AppColors.reliveBlack.withValues(alpha: 0.16),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(34),
-        side: BorderSide(color: borderColor, width: 1),
+      elevation: isDark ? 6 : 8,
+      shadowColor: Colors.black.withValues(alpha: isDark ? 0.45 : 0.14),
+      shape: StadiumBorder(
+        side: BorderSide(color: semantic.borderSubtle, width: 1),
       ),
-      child: SizedBox(
-        height: 68,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 64),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.xs,
+            vertical: AppSpacing.xxs,
+          ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: List<Widget>.generate(tabs.length, (index) {
               final tab = tabs[index];
               final isSelected = currentIndex == index;
-              final contentColor = isSelected
-                  ? colorScheme.primary
-                  : colorScheme.onSurface.withValues(alpha: 0.45);
-              final activeBgColor = colorScheme.primary.withValues(alpha: 0.12);
+              final contentColor =
+                  isSelected ? semantic.accent : semantic.navUnselected;
+              final activeBgColor = semantic.accentSoft;
 
               return Expanded(
                 child: ReliveBounceTap(
+                  semanticsButton: true,
+                  semanticsSelected: isSelected,
+                  semanticsLabel: tab.label,
+                  focusBorderRadius:
+                      const BorderRadius.all(Radius.circular(AppRadius.pill)),
                   onTap: () => onTabSelected(index),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
                     child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: <Widget>[
-                        Container(
+                        AnimatedContainer(
+                          duration: animDuration,
+                          curve: AppMotion.standardCurve,
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 4,
+                            horizontal: AppSpacing.md,
+                            vertical: AppSpacing.xxs,
                           ),
                           decoration: BoxDecoration(
                             color: isSelected
                                 ? activeBgColor
                                 : Colors.transparent,
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius:
+                                BorderRadius.circular(AppRadius.pill),
                           ),
                           child: AnimatedScale(
-                            scale: isSelected ? 1.08 : 1.0,
-                            duration: const Duration(milliseconds: 220),
-                            curve: Curves.easeOutBack,
+                            scale: isSelected ? 1.06 : 1.0,
+                            duration: animDuration,
+                            curve: AppMotion.emphasizeCurve,
                             child: Icon(
-                              tab.icon,
+                              isSelected ? tab.activeIcon : tab.icon,
                               size: 22,
                               color: contentColor,
-                              semanticLabel: tab.label,
                             ),
                           ),
                         ),
@@ -139,10 +174,10 @@ class _FloatingBottomBar extends StatelessWidget {
                           tab.label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11,
+                          style: (textTheme.labelSmall ?? const TextStyle())
+                              .copyWith(
                             fontWeight:
-                                isSelected ? FontWeight.bold : FontWeight.w500,
+                                isSelected ? FontWeight.w700 : FontWeight.w500,
                             color: contentColor,
                           ),
                         ),

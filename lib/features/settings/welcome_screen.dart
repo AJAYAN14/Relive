@@ -5,8 +5,9 @@ import '../../core/common/context_extensions.dart';
 import '../../core/l10n/app_language.dart';
 import '../../core/model/relive_result.dart';
 import '../../core/platform/permissions_channel.dart';
-import '../../core/theme/app_colors.dart';
-import '../../core/ui/relive_bounce_tap.dart';
+import '../../core/theme/app_design_tokens.dart';
+import '../../core/ui/relive_button.dart';
+import '../../core/ui/relive_responsive_scaffold.dart';
 import '../../core/ui/relive_staggered_reveal.dart';
 import 'settings_controller.dart';
 
@@ -105,7 +106,10 @@ class _WelcomeScreenState extends State<WelcomeScreen>
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final colorScheme = Theme.of(context).colorScheme;
+    final semantic = context.semanticColors;
+    final isLtr = Directionality.of(context) == TextDirection.ltr;
+    final switchDuration =
+        AppMotion.resolveDuration(context, AppMotion.medium);
 
     return ListenableBuilder(
       listenable: widget.controller,
@@ -121,30 +125,38 @@ class _WelcomeScreenState extends State<WelcomeScreen>
             isLast ? l10n.settingsWelcomeStartButton : l10n.settingsWelcomeNext;
 
         return Scaffold(
-          backgroundColor: colorScheme.surfaceContainerHighest,
+          backgroundColor: semantic.canvas,
           body: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            child: ReliveResponsiveContainer(
+              maxWidth: AppBreakpoints.modalMaxWidth,
+              applyHorizontalSafeArea: false,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.lg,
+                vertical: AppSpacing.md,
+              ),
               child: Column(
                 children: <Widget>[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpacing.xs),
                   _StepIndicator(current: _step, total: _maxStep + 1),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppSpacing.md),
                   Expanded(
                     child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 260),
+                      duration: switchDuration,
                       transitionBuilder: (child, animation) {
+                        if (switchDuration == Duration.zero) {
+                          return child;
+                        }
                         final isForward = _step >= _previousStep;
-                        final beginOffset =
-                            isForward ? const Offset(1, 0) : const Offset(-1, 0);
+                        final dir = (isForward ? 1.0 : -1.0) *
+                            (isLtr ? 1.0 : -1.0);
                         return SlideTransition(
                           position: Tween<Offset>(
-                            begin: beginOffset,
+                            begin: Offset(dir * 0.16, 0),
                             end: Offset.zero,
                           ).animate(
                             CurvedAnimation(
                               parent: animation,
-                              curve: Curves.easeOutCubic,
+                              curve: AppMotion.standardCurve,
                             ),
                           ),
                           child: FadeTransition(
@@ -190,39 +202,29 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                       ),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppSpacing.md),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: <Widget>[
                       if (_step > 0)
-                        ReliveBounceTap(
+                        ReliveButton(
+                          backgroundColor: semantic.surface,
+                          foregroundColor: semantic.textPrimary,
+                          borderColor: semantic.borderSubtle,
                           onTap: () {
                             setState(() {
                               _previousStep = _step;
                               _step = (_step - 1).clamp(0, _maxStep);
                             });
                           },
-                          child: SizedBox(
-                            height: 44,
-                            child: Center(
-                              child: Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 12),
-                                child: Text(
-                                  l10n.settingsBack,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    color: colorScheme.onSurface,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
+                          child: Text(l10n.settingsBack),
                         )
                       else
                         const SizedBox(width: 64),
-                      ReliveBounceTap(
+                      ReliveButton(
+                        isPrimary: true,
                         enabled: isLast || canContinue,
+                        horizontalPadding: AppSpacing.xl,
                         onTap: () {
                           if (isLast) {
                             _finishOnboarding();
@@ -236,27 +238,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                             });
                           }
                         },
-                        child: AnimatedOpacity(
-                          opacity: (isLast || canContinue) ? 1.0 : 0.45,
-                          duration: const Duration(milliseconds: 150),
-                          child: Container(
-                            height: 44,
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
-                            decoration: BoxDecoration(
-                              color: AppColors.relivePrimary,
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              buttonLabel,
-                              style: const TextStyle(
-                                color: AppColors.reliveWhite,
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ),
+                        child: Text(buttonLabel),
                       ),
                     ],
                   ),
@@ -281,22 +263,58 @@ class _StepIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Row(
-      children: List<Widget>.generate(total, (index) {
-        final isActive = index == current;
-        return Padding(
-          padding: EdgeInsets.only(right: index == total - 1 ? 0 : 6),
-          child: Container(
-            width: isActive ? 12 : 8,
-            height: isActive ? 12 : 8,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: isActive ? colorScheme.onSurface : AppColors.reliveGray200,
+    final semantic = context.semanticColors;
+    final duration = AppMotion.resolveDuration(context, AppMotion.fast);
+
+    return Semantics(
+      label: '${current + 1} / $total',
+      child: Row(
+        children: List<Widget>.generate(total, (index) {
+          final isActive = index == current;
+          final isPassed = index < current;
+          return Padding(
+            padding: EdgeInsetsDirectional.only(
+              end: index == total - 1 ? 0 : AppSpacing.xs,
             ),
-          ),
-        );
-      }),
+            child: AnimatedContainer(
+              duration: duration,
+              curve: AppMotion.standardCurve,
+              width: isActive ? 24 : 8,
+              height: 8,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                color: isActive
+                    ? semantic.accent
+                    : (isPassed
+                        ? semantic.accent.withValues(alpha: 0.45)
+                        : semantic.borderSubtle),
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+}
+
+class _WelcomeCardShell extends StatelessWidget {
+  const _WelcomeCardShell({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final semantic = context.semanticColors;
+    return Container(
+      width: double.infinity,
+      height: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.xl),
+      decoration: BoxDecoration(
+        color: semantic.surface,
+        borderRadius: AppRadius.mdAll,
+        border: Border.all(color: semantic.borderSubtle, width: 1),
+      ),
+      child: child,
     );
   }
 }
@@ -312,43 +330,66 @@ class _WelcomeIntroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Container(
-      width: double.infinity,
-      height: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          ReliveStaggeredReveal(
-            index: 0,
-            child: Text(
-              title,
-              style: TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-                color: colorScheme.onSurface,
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+    return _WelcomeCardShell(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  ReliveStaggeredReveal(
+                    index: 0,
+                    child: ClipRRect(
+                      borderRadius: AppRadius.mdAll,
+                      child: Container(
+                        width: 64,
+                        height: 64,
+                        color: semantic.accentSoft,
+                        alignment: Alignment.center,
+                        child: Image.asset(
+                          'assets/images/app_icon.png',
+                          width: 64,
+                          height: 64,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => Icon(
+                            Icons.photo_library_outlined,
+                            size: 32,
+                            color: semantic.accent,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                  ReliveStaggeredReveal(
+                    index: 1,
+                    child: Text(
+                      title,
+                      style: textTheme.displaySmall?.copyWith(
+                        color: semantic.textPrimary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  ReliveStaggeredReveal(
+                    index: 2,
+                    child: Text(
+                      subtitle,
+                      style: textTheme.bodyLarge?.copyWith(
+                        color: semantic.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
-          const SizedBox(height: 12),
-          ReliveStaggeredReveal(
-            index: 1,
-            child: Text(
-              subtitle,
-              style: TextStyle(
-                fontSize: 14,
-                height: 20 / 14,
-                color: colorScheme.onSurface.withValues(alpha: 0.7),
-              ),
-            ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -372,16 +413,6 @@ class _WelcomeLanguageStep extends StatefulWidget {
 }
 
 class _WelcomeLanguageStepState extends State<_WelcomeLanguageStep> {
-  static const List<Color> _palette = <Color>[
-    AppColors.reliveParticleGold,
-    AppColors.reliveParticleRed,
-    AppColors.reliveParticleTeal,
-    AppColors.reliveParticleBlue,
-    AppColors.reliveParticleGreen,
-    AppColors.reliveParticleOrange,
-    AppColors.reliveParticleLightBlue,
-  ];
-
   final ScrollController _scrollController = ScrollController();
 
   @override
@@ -401,7 +432,8 @@ class _WelcomeLanguageStepState extends State<_WelcomeLanguageStep> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
     final sortedLanguages = List<AppLanguage>.of(AppLanguage.values)
       ..sort((a, b) {
         final aSelected = a == widget.currentLanguage ? 1 : 0;
@@ -409,14 +441,7 @@ class _WelcomeLanguageStepState extends State<_WelcomeLanguageStep> {
         return bSelected.compareTo(aSelected);
       });
 
-    return Container(
-      width: double.infinity,
-      height: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(24),
-      ),
+    return _WelcomeCardShell(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -424,81 +449,99 @@ class _WelcomeLanguageStepState extends State<_WelcomeLanguageStep> {
             index: 0,
             child: Text(
               widget.title,
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: colorScheme.onSurface,
+              style: textTheme.headlineSmall?.copyWith(
+                color: semantic.textPrimary,
               ),
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: AppSpacing.xs),
           ReliveStaggeredReveal(
             index: 1,
             child: Text(
               widget.subtitle,
-              style: TextStyle(
-                fontSize: 13,
-                color: colorScheme.onSurface.withValues(alpha: 0.6),
+              style: textTheme.bodyMedium?.copyWith(
+                color: semantic.textSecondary,
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.md),
           Expanded(
             child: ListView.separated(
               controller: _scrollController,
               itemCount: sortedLanguages.length,
-              separatorBuilder: (context, index) => const SizedBox(height: 10),
+              separatorBuilder: (context, index) =>
+                  const SizedBox(height: AppSpacing.xs),
               itemBuilder: (context, index) {
                 final lang = sortedLanguages[index];
                 final isSelected = lang == widget.currentLanguage;
-                final bgColor = _palette[lang.index % _palette.length];
 
                 return ReliveStaggeredReveal(
                   key: ValueKey<String>(lang.code),
                   index: index + 2,
                   skipAnimation: index > 8,
-                  child: ReliveBounceTap(
-                    onTap: () => widget.onLanguageSelected(lang),
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 18,
-                      ),
-                      decoration: BoxDecoration(
-                        color: bgColor,
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: Text(
-                              lang.displayName,
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.reliveBlack,
-                              ),
+                  child: Semantics(
+                    button: true,
+                    selected: isSelected,
+                    label: lang.displayName,
+                    child: Material(
+                      color: isSelected
+                          ? semantic.accentSoft
+                          : semantic.surfaceMuted,
+                      borderRadius: AppRadius.smAll,
+                      child: InkWell(
+                        borderRadius: AppRadius.smAll,
+                        onTap: () => widget.onLanguageSelected(lang),
+                        child: Container(
+                          width: double.infinity,
+                          constraints: const BoxConstraints(minHeight: 52),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.md,
+                            vertical: AppSpacing.sm,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: AppRadius.smAll,
+                            border: Border.all(
+                              color: isSelected
+                                  ? semantic.accent
+                                  : semantic.borderSubtle,
+                              width: isSelected ? 1.5 : 1,
                             ),
                           ),
-                          if (isSelected)
-                            Container(
-                              width: 26,
-                              height: 26,
-                              decoration: const BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: AppColors.reliveWhite,
+                          child: Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: Text(
+                                  lang.displayName,
+                                  style: textTheme.titleMedium?.copyWith(
+                                    color: isSelected
+                                        ? semantic.onAccentSoft
+                                        : semantic.textPrimary,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w700
+                                        : FontWeight.w600,
+                                  ),
+                                ),
                               ),
-                              alignment: Alignment.center,
-                              child: const Icon(
-                                Icons.check,
-                                size: 16,
-                                color: AppColors.reliveBlack,
-                              ),
-                            )
-                          else
-                            const SizedBox(width: 26),
-                        ],
+                              if (isSelected)
+                                Container(
+                                  width: 24,
+                                  height: 24,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: semantic.accent,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Icon(
+                                    Icons.check,
+                                    size: 16,
+                                    color: semantic.onAccent,
+                                  ),
+                                )
+                              else
+                                const SizedBox(width: 24),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -530,90 +573,149 @@ class _WelcomeAgreementStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final colorScheme = Theme.of(context).colorScheme;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
 
-    return Container(
-      width: double.infinity,
-      height: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          ReliveStaggeredReveal(
-            index: 0,
-            child: Text(
-              l10n.settingsWelcomeTermsTitle,
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: colorScheme.onSurface,
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          ReliveStaggeredReveal(
-            index: 1,
-            child: TextButton(
-              onPressed: () => onOpenUrl(termsUrl),
-              child: Text(
-                l10n.settingsTermsOfService,
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: AppColors.reliveBlue500,
-                ),
-              ),
-            ),
-          ),
-          ReliveStaggeredReveal(
-            index: 2,
-            child: TextButton(
-              onPressed: () => onOpenUrl(privacyUrl),
-              child: Text(
-                l10n.settingsPrivacyPolicy,
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: AppColors.reliveBlue500,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
-          ReliveStaggeredReveal(
-            index: 3,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: () => onAgreementChanged(!isChecked),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Row(
-                  children: <Widget>[
-                    Checkbox(
-                      value: isChecked,
-                      activeColor: AppColors.reliveGray900,
-                      onChanged: (value) => onAgreementChanged(value ?? false),
+    return _WelcomeCardShell(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  ReliveStaggeredReveal(
+                    index: 0,
+                    child: Text(
+                      l10n.settingsWelcomeTermsTitle,
+                      style: textTheme.headlineSmall?.copyWith(
+                        color: semantic.textPrimary,
+                      ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        l10n.settingsWelcomeAgree,
-                        style: TextStyle(
-                          fontSize: 14,
-                          height: 20 / 14,
-                          color: colorScheme.onSurface,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  ReliveStaggeredReveal(
+                    index: 1,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: semantic.surfaceMuted,
+                        borderRadius: AppRadius.smAll,
+                        border: Border.all(color: semantic.borderSubtle),
+                      ),
+                      child: Column(
+                        children: <Widget>[
+                          _AgreementLinkRow(
+                            label: l10n.settingsTermsOfService,
+                            onTap: () => onOpenUrl(termsUrl),
+                          ),
+                          const Divider(height: 1),
+                          _AgreementLinkRow(
+                            label: l10n.settingsPrivacyPolicy,
+                            onTap: () => onOpenUrl(privacyUrl),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  ReliveStaggeredReveal(
+                    index: 2,
+                    child: Semantics(
+                      checked: isChecked,
+                      label: l10n.settingsWelcomeAgree,
+                      child: InkWell(
+                        borderRadius: AppRadius.smAll,
+                        onTap: () => onAgreementChanged(!isChecked),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm,
+                            vertical: AppSpacing.sm,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: AppRadius.smAll,
+                            border: Border.all(
+                              color: isChecked
+                                  ? semantic.accent
+                                  : semantic.borderSubtle,
+                            ),
+                            color: isChecked
+                                ? semantic.accentSoft
+                                : Colors.transparent,
+                          ),
+                          child: Row(
+                            children: <Widget>[
+                              Checkbox(
+                                value: isChecked,
+                                activeColor: semantic.accent,
+                                checkColor: semantic.onAccent,
+                                onChanged: (value) =>
+                                    onAgreementChanged(value ?? false),
+                              ),
+                              const SizedBox(width: AppSpacing.xs),
+                              Expanded(
+                                child: Text(
+                                  l10n.settingsWelcomeAgree,
+                                  style: textTheme.bodyMedium?.copyWith(
+                                    color: semantic.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _AgreementLinkRow extends StatelessWidget {
+  const _AgreementLinkRow({
+    required this.label,
+    required this.onTap,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
           ),
-        ],
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  label,
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: semantic.info,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              Icon(Icons.open_in_new, size: 18, color: semantic.info),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -633,7 +735,8 @@ class _WelcomePermissionStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final colorScheme = Theme.of(context).colorScheme;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
     final hasMediaAccess = permissions.canReadMedia;
     final showManageStorage = hasMediaAccess && !permissions.hasManageStorage;
 
@@ -650,14 +753,7 @@ class _WelcomePermissionStep extends StatelessWidget {
             : l10n.settingsWelcomePermGranted);
     final isActionEnabled = !hasMediaAccess || showManageStorage;
 
-    return Container(
-      width: double.infinity,
-      height: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(24),
-      ),
+    return _WelcomeCardShell(
       child: Column(
         children: <Widget>[
           Expanded(
@@ -669,25 +765,22 @@ class _WelcomePermissionStep extends StatelessWidget {
                     index: 0,
                     child: Text(
                       title,
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        color: colorScheme.onSurface,
+                      style: textTheme.headlineSmall?.copyWith(
+                        color: semantic.textPrimary,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: AppSpacing.xs),
                   ReliveStaggeredReveal(
                     index: 1,
                     child: Text(
                       subtitle,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: colorScheme.onSurface.withValues(alpha: 0.6),
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: semantic.textSecondary,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: AppSpacing.md),
                   if (!showManageStorage) ...<Widget>[
                     ReliveStaggeredReveal(
                       index: 2,
@@ -695,41 +788,41 @@ class _WelcomePermissionStep extends StatelessWidget {
                         title: l10n.settingsPrivacySec1Title,
                         content: l10n.settingsPrivacySec1Content,
                         icon: Icons.storage_outlined,
-                        backgroundColor: AppColors.reliveGray100,
-                        iconColor: AppColors.reliveGray600,
+                        badgeBackground: semantic.surface,
+                        iconColor: semantic.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: AppSpacing.xs),
                     ReliveStaggeredReveal(
                       index: 3,
                       child: _PrivacySummaryRow(
                         title: l10n.settingsPrivacySec2Title,
                         content: l10n.settingsPrivacySec2Content,
                         icon: Icons.security_outlined,
-                        backgroundColor: AppColors.reliveGreen100,
-                        iconColor: AppColors.reliveGreen600,
+                        badgeBackground: semantic.successSoft,
+                        iconColor: semantic.onSuccessSoft,
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: AppSpacing.xs),
                     ReliveStaggeredReveal(
                       index: 4,
                       child: _PrivacySummaryRow(
                         title: l10n.settingsPrivacySec3Title,
                         content: l10n.settingsPrivacySec3Content,
                         icon: Icons.lock_outline,
-                        backgroundColor: AppColors.reliveBlue100,
-                        iconColor: AppColors.reliveBlueSky600,
+                        badgeBackground: semantic.infoSoft,
+                        iconColor: semantic.onInfoSoft,
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: AppSpacing.xs),
                     ReliveStaggeredReveal(
                       index: 5,
                       child: _PrivacySummaryRow(
                         title: l10n.settingsPrivacySec4Title,
                         content: l10n.settingsPrivacySec4Content,
                         icon: Icons.code,
-                        backgroundColor: AppColors.reliveIndigo100,
-                        iconColor: AppColors.reliveIndigo700,
+                        badgeBackground: semantic.accentSoft,
+                        iconColor: semantic.onAccentSoft,
                       ),
                     ),
                   ] else
@@ -739,44 +832,25 @@ class _WelcomePermissionStep extends StatelessWidget {
                         title: l10n.settingsWelcomeManageStorageTitle,
                         content: l10n.settingsWelcomeManageStorageDesc,
                         icon: Icons.storage_outlined,
-                        backgroundColor: AppColors.reliveGray100,
-                        iconColor: AppColors.reliveGray600,
+                        badgeBackground: semantic.accentSoft,
+                        iconColor: semantic.onAccentSoft,
                       ),
                     ),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            height: 46,
-            child: FilledButton(
-              onPressed: isActionEnabled
-                  ? (!hasMediaAccess
-                      ? onRequestPermission
-                      : onRequestManageStorage)
-                  : null,
-              style: FilledButton.styleFrom(
-                backgroundColor: isActionEnabled
-                    ? AppColors.relivePrimary
-                    : AppColors.reliveGray200,
-                disabledBackgroundColor: AppColors.reliveGray200,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
-              child: Text(
-                buttonText,
-                style: TextStyle(
-                  color: isActionEnabled
-                      ? AppColors.reliveWhite
-                      : AppColors.reliveBlack.withValues(alpha: 0.6),
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
+          const SizedBox(height: AppSpacing.md),
+          ReliveButton(
+            isPrimary: true,
+            expandWidth: true,
+            enabled: isActionEnabled,
+            onTap: isActionEnabled
+                ? (!hasMediaAccess
+                    ? onRequestPermission
+                    : onRequestManageStorage)
+                : null,
+            child: Text(buttonText),
           ),
         ],
       ),
@@ -795,43 +869,60 @@ class _WelcomeStartCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Container(
-      width: double.infinity,
-      height: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          ReliveStaggeredReveal(
-            index: 0,
-            child: Text(
-              title,
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: colorScheme.onSurface,
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+    return _WelcomeCardShell(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  ReliveStaggeredReveal(
+                    index: 0,
+                    child: Container(
+                      width: 56,
+                      height: 56,
+                      decoration: BoxDecoration(
+                        color: semantic.successSoft,
+                        borderRadius: AppRadius.mdAll,
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        Icons.check_circle_outline,
+                        size: 28,
+                        color: semantic.onSuccessSoft,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                  ReliveStaggeredReveal(
+                    index: 1,
+                    child: Text(
+                      title,
+                      style: textTheme.headlineMedium?.copyWith(
+                        color: semantic.textPrimary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  ReliveStaggeredReveal(
+                    index: 2,
+                    child: Text(
+                      subtitle,
+                      style: textTheme.bodyLarge?.copyWith(
+                        color: semantic.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
-          const SizedBox(height: 10),
-          ReliveStaggeredReveal(
-            index: 1,
-            child: Text(
-              subtitle,
-              style: TextStyle(
-                fontSize: 14,
-                height: 20 / 14,
-                color: colorScheme.onSurface.withValues(alpha: 0.7),
-              ),
-            ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -842,47 +933,58 @@ class _PrivacySummaryRow extends StatelessWidget {
     required this.title,
     required this.content,
     required this.icon,
-    required this.backgroundColor,
+    required this.badgeBackground,
     required this.iconColor,
   });
 
   final String title;
   final String content;
   final IconData icon;
-  final Color backgroundColor;
+  final Color badgeBackground;
   final Color iconColor;
 
   @override
   Widget build(BuildContext context) {
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(AppSpacing.sm),
       decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(16),
+        color: semantic.surfaceMuted,
+        borderRadius: AppRadius.smAll,
+        border: Border.all(color: semantic.borderSubtle),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Icon(icon, size: 20, color: iconColor),
-          const SizedBox(width: 10),
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: badgeBackground,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            alignment: Alignment.center,
+            child: Icon(icon, size: 18, color: iconColor),
+          ),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
                   title,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.reliveBlack.withValues(alpha: 0.8),
+                  style: textTheme.titleSmall?.copyWith(
+                    color: semantic.textPrimary,
                   ),
                 ),
+                const SizedBox(height: 2),
                 Text(
                   content,
-                  style: TextStyle(
-                    fontSize: 11,
-                    height: 16 / 11,
-                    color: AppColors.reliveBlack.withValues(alpha: 0.6),
+                  style: textTheme.bodySmall?.copyWith(
+                    color: semantic.textSecondary,
                   ),
                 ),
               ],

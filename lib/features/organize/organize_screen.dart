@@ -6,9 +6,11 @@ import '../../../core/common/context_extensions.dart';
 import '../../../core/model/media_item.dart';
 import '../../../core/model/relive_result.dart';
 import '../../../core/model/swipe_direction.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_design_tokens.dart';
+import '../../../core/theme/app_typography.dart';
 import '../../../core/ui/full_screen_image_viewer.dart';
 import '../../../core/ui/relive_bounce_tap.dart';
+import '../../../core/ui/relive_responsive_scaffold.dart';
 import '../../../core/ui/relive_slide_text.dart';
 import '../../../core/ui/relive_thumbnail.dart';
 import 'model/organize_models.dart';
@@ -93,10 +95,14 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
     }
 
     final ok = await widget.controller.moveToFolder(item, targetId);
-    if (ok && mounted) {
+    if (mounted) {
       final l10n = context.l10n;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.organizeMoveTo(targetId))),
+        SnackBar(
+          content: Text(
+            ok ? l10n.organizeMoveTo(targetId) : l10n.organizeCancel,
+          ),
+        ),
       );
     }
     return ok;
@@ -104,23 +110,18 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
 
   Future<bool> _promptNewFolderAndMove(MediaItem item) async {
     final l10n = context.l10n;
+    final semantic = context.semanticColors;
     final textController = TextEditingController();
     final folderName = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.reliveWhite,
-        title: Text(
-          l10n.organizeNewFolder,
-          style: const TextStyle(color: AppColors.reliveBlack),
-        ),
+        title: Text(l10n.organizeNewFolder),
         content: TextField(
           controller: textController,
           autofocus: true,
           decoration: InputDecoration(
             hintText: l10n.organizeFolderNameHint,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
+            border: const OutlineInputBorder(borderRadius: AppRadius.smAll),
           ),
         ),
         actions: <Widget>[
@@ -128,19 +129,17 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
             onPressed: () => Navigator.of(dialogContext).pop(),
             child: Text(
               l10n.organizeCancel,
-              style: const TextStyle(color: AppColors.reliveGray500),
+              style: TextStyle(color: semantic.textSecondary),
             ),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () =>
                 Navigator.of(dialogContext).pop(textController.text.trim()),
-            child: Text(
-              l10n.organizeCreate,
-              style: const TextStyle(
-                color: AppColors.relivePrimary,
-                fontWeight: FontWeight.bold,
-              ),
+            style: FilledButton.styleFrom(
+              backgroundColor: semantic.accent,
+              foregroundColor: semantic.onAccent,
             ),
+            child: Text(l10n.organizeCreate),
           ),
         ],
       ),
@@ -156,7 +155,7 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
       folderName,
       isNewFolder: true,
     );
-    if (ok && mounted) {
+    if (mounted && ok) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(l10n.organizeMoveTo(folderName))),
       );
@@ -179,8 +178,11 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final colorScheme = Theme.of(context).colorScheme;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
     final topPadding = MediaQuery.paddingOf(context).top;
+    final bottomPadding = MediaQuery.paddingOf(context).bottom;
+    final bottomClearance = ReliveLayoutMetrics.bottomNavClearance(context);
 
     return ListenableBuilder(
       listenable: widget.controller,
@@ -192,7 +194,7 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
           fit: StackFit.expand,
           children: <Widget>[
             Scaffold(
-              backgroundColor: colorScheme.surfaceContainerHighest,
+              backgroundColor: semantic.canvas,
               body: Stack(
                 fit: StackFit.expand,
                 children: <Widget>[
@@ -201,7 +203,21 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
                     isUndoAnimating: state.undoAnimationTarget != null,
                   ),
                   if (state.isLoading && state.allMedia.isEmpty)
-                    const Center(child: CircularProgressIndicator())
+                    Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          CircularProgressIndicator(color: semantic.accent),
+                          const SizedBox(height: AppSpacing.md),
+                          Text(
+                            l10n.organizeDeepScanning,
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: semantic.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
                   else if (state.queue.isEmpty)
                     OrganizeEmptyState(
                       filterFolder: state.filterFolder,
@@ -210,7 +226,8 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
                       remainingCount: state.remainingCount,
                       isFullAlbumDone: state.isFullAlbumDone,
                       hapticsEnabled: haptics,
-                      onCelebrate: () => widget.controller.soundEffectPlayer.playLike(),
+                      onCelebrate: () =>
+                          widget.controller.soundEffectPlayer.playLike(),
                       onRestart: () =>
                           widget.controller.loadNewBatch(incrementToken: true),
                       onReleaseKept: widget.controller.releaseKeptMedia,
@@ -258,113 +275,128 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
                     ),
 
                   Positioned(
-                    top: topPadding + 10,
-                    left: 16,
-                    right: 16,
-                    child: _OrganizeTopBar(
-                      state: state,
-                      hapticsEnabled: haptics,
-                      onFilterTap: () =>
-                          widget.controller.openOverlay(OrganizeOverlay.filter),
-                      onMonthlyTap: () => widget.controller
-                          .openOverlay(OrganizeOverlay.monthlyList),
-                      onDeepOrganizeTap: () => widget.controller
-                          .openOverlay(OrganizeOverlay.deepOrganize),
-                      onTrashTap: () => widget.controller
-                          .openOverlay(OrganizeOverlay.deleteReview),
-                    ),
-                  ),
-
-                  Positioned(
-                    left: 16,
-                    right: 16,
-                    bottom: 106,
-                    child: Row(
-                      children: <Widget>[
-                        if (state.comboCount > 1)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.relivePrimary,
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              l10n.organizeComboCount(state.comboCount),
-                              style: const TextStyle(
-                                color: AppColors.reliveWhite,
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        const Spacer(),
-                        if (state.undoStack.isNotEmpty)
-                          ReliveBounceTap(
-                            hapticsEnabled: haptics,
-                            onTap: widget.controller.handleUndo,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 9,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.reliveWhite
-                                    .withValues(alpha: 0.92),
-                                borderRadius: BorderRadius.circular(24),
-                                border: Border.all(
-                                  color: AppColors.reliveBlack
-                                      .withValues(alpha: 0.1),
-                                ),
-                                boxShadow: <BoxShadow>[
-                                  BoxShadow(
-                                    color: AppColors.reliveBlack
-                                        .withValues(alpha: 0.08),
-                                    blurRadius: 8,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ],
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  Icon(
-                                    Icons.replay_rounded,
-                                    size: 16,
-                                    color: AppColors.reliveBlack
-                                        .withValues(alpha: 0.7),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    l10n.organizeUndo,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.reliveBlack
-                                          .withValues(alpha: 0.7),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
+                    top: topPadding + AppSpacing.xs,
+                    left: 0,
+                    right: 0,
+                    child: ReliveResponsiveContainer(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                      ),
+                      child: _OrganizeTopBar(
+                        state: state,
+                        hapticsEnabled: haptics,
+                        onFilterTap: () => widget.controller
+                            .openOverlay(OrganizeOverlay.filter),
+                        onMonthlyTap: () => widget.controller
+                            .openOverlay(OrganizeOverlay.monthlyList),
+                        onDeepOrganizeTap: () => widget.controller
+                            .openOverlay(OrganizeOverlay.deepOrganize),
+                        onTrashTap: () => widget.controller
+                            .openOverlay(OrganizeOverlay.deleteReview),
+                      ),
                     ),
                   ),
 
                   Positioned(
                     left: 0,
                     right: 0,
-                    bottom: 88,
-                    child: FolderDropRow(
-                      visible: _showDropRow && state.queue.isNotEmpty,
-                      folders: state.folderList,
-                      activeDropTargetId: _activeDropTargetId,
-                      onFolderPositionsChanged: (rects) {
-                        _dropFolderRects = rects;
-                      },
+                    bottom: bottomClearance,
+                    child: ReliveResponsiveContainer(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          if (state.comboCount > 1)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.md,
+                                vertical: AppSpacing.xs,
+                              ),
+                              decoration: BoxDecoration(
+                                color: semantic.accent,
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.pill),
+                              ),
+                              child: Text(
+                                l10n.organizeComboCount(state.comboCount),
+                                style: AppTypography.tabular(
+                                  textTheme.labelLarge?.copyWith(
+                                    color: semantic.onAccent,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          const Spacer(),
+                          if (state.undoStack.isNotEmpty)
+                            ReliveBounceTap(
+                              hapticsEnabled: haptics,
+                              semanticsButton: true,
+                              semanticsLabel: l10n.organizeUndo,
+                              focusBorderRadius: const BorderRadius.all(
+                                Radius.circular(AppRadius.pill),
+                              ),
+                              onTap: widget.controller.handleUndo,
+                              child: Container(
+                                constraints: const BoxConstraints(minHeight: 44),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.md,
+                                  vertical: AppSpacing.xs,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: semantic.surfaceElevated
+                                      .withValues(alpha: 0.95),
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.pill),
+                                  border: Border.all(
+                                    color: semantic.borderSubtle,
+                                  ),
+                                  boxShadow: <BoxShadow>[
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.08),
+                                      blurRadius: 8,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    Icon(
+                                      Icons.replay_rounded,
+                                      size: 16,
+                                      color: semantic.textPrimary,
+                                    ),
+                                    const SizedBox(width: AppSpacing.xs),
+                                    Text(
+                                      l10n.organizeUndo,
+                                      style: textTheme.labelLarge?.copyWith(
+                                        color: semantic.textPrimary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 96 + bottomPadding,
+                    child: ReliveResponsiveContainer(
+                      applyHorizontalSafeArea: false,
+                      child: FolderDropRow(
+                        visible: _showDropRow && state.queue.isNotEmpty,
+                        folders: state.folderList,
+                        activeDropTargetId: _activeDropTargetId,
+                        onFolderPositionsChanged: (rects) {
+                          _dropFolderRects = rects;
+                        },
+                      ),
                     ),
                   ),
                 ],
@@ -422,9 +454,15 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
                 onDeleteConfirmed: (selected) async {
                   final ok = await widget.controller
                       .deleteSelectedPendingTrash(selected);
-                  if (ok && context.mounted) {
+                  if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(l10n.organizeDeleteBatchSuccess)),
+                      SnackBar(
+                        content: Text(
+                          ok
+                              ? l10n.organizeDeleteBatchSuccess
+                              : l10n.organizeCancel,
+                        ),
+                      ),
                     );
                   }
                 },
@@ -460,6 +498,7 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
 
             if (_fullScreenItem != null)
               FullScreenImageViewer(
+                closeTooltip: l10n.organizeActionClose,
                 onDismiss: () {
                   setState(() {
                     _fullScreenItem = null;
@@ -500,62 +539,63 @@ class _OrganizeTopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final colorScheme = Theme.of(context).colorScheme;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
     final hasTrash = state.pendingTrashIds.isNotEmpty;
+    final isWide = context.isWideLayout;
+
+    final filterBg =
+        state.isFilterActive ? semantic.accent : semantic.surfaceElevated;
+    final filterFg =
+        state.isFilterActive ? semantic.onAccent : semantic.textPrimary;
 
     return Row(
       children: <Widget>[
         ReliveBounceTap(
           hapticsEnabled: hapticsEnabled,
+          semanticsButton: true,
+          semanticsLabel: l10n.organizeFilterTitle,
+          focusBorderRadius:
+              const BorderRadius.all(Radius.circular(AppRadius.pill)),
           onTap: onFilterTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: state.isFilterActive
-                  ? AppColors.relivePrimary
-                  : colorScheme.surface,
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: <BoxShadow>[
-                BoxShadow(
-                  color: AppColors.reliveBlack.withValues(alpha: 0.06),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Icon(
-                  Icons.tune_rounded,
-                  size: 16,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm,
+                vertical: AppSpacing.xs,
+              ),
+              decoration: BoxDecoration(
+                color: filterBg,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                border: Border.all(
                   color: state.isFilterActive
-                      ? AppColors.reliveWhite
-                      : colorScheme.onSurface,
+                      ? semantic.accent
+                      : semantic.borderSubtle,
                 ),
-                const SizedBox(width: 6),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 92),
-                  child: Text(
-                    state.filterFolder == 'All'
-                        ? l10n.organizeFilterAll
-                        : state.filterFolder,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: state.isFilterActive
-                          ? AppColors.reliveWhite
-                          : colorScheme.onSurface,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(Icons.tune_rounded, size: 16, color: filterFg),
+                  const SizedBox(width: 6),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: isWide ? 180 : 104),
+                    child: Text(
+                      state.filterFolder == 'All'
+                          ? l10n.organizeFilterAll
+                          : state.filterFolder,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.labelLarge?.copyWith(color: filterFg),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: AppSpacing.xs),
         if (state.batchTotalCount > 0)
           Expanded(
             child: Column(
@@ -566,34 +606,30 @@ class _OrganizeTopBar extends StatelessWidget {
                   children: <Widget>[
                     ReliveSlideText(
                       targetValue: state.currentBatchPosition,
-                      style: TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: colorScheme.onSurface,
+                      style: AppTypography.tabular(
+                        textTheme.titleSmall?.copyWith(
+                          color: semantic.textPrimary,
+                        ),
                       ),
                     ),
                     Text(
                       ' / ${state.batchTotalCount}',
-                      style: TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 13,
-                        color: colorScheme.onSurfaceVariant,
+                      style: AppTypography.tabular(
+                        textTheme.bodySmall?.copyWith(
+                          color: semantic.textSecondary,
+                        ),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 4),
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
                   child: LinearProgressIndicator(
                     value: state.batchProgressFraction,
                     minHeight: 4,
-                    backgroundColor:
-                        colorScheme.onSurface.withValues(alpha: 0.08),
-                    valueColor: const AlwaysStoppedAnimation<Color>(
-                      AppColors.relivePrimary,
-                    ),
+                    backgroundColor: semantic.borderSubtle,
+                    valueColor: AlwaysStoppedAnimation<Color>(semantic.accent),
                   ),
                 ),
               ],
@@ -601,96 +637,113 @@ class _OrganizeTopBar extends StatelessWidget {
           )
         else
           const Spacer(),
-        const SizedBox(width: 8),
-        ReliveBounceTap(
+        const SizedBox(width: AppSpacing.xs),
+        _TopIconButton(
+          icon: Icons.calendar_month_outlined,
+          iconColor: semantic.textPrimary,
+          label: l10n.organizeMonthlyTitle,
           hapticsEnabled: hapticsEnabled,
           onTap: onMonthlyTap,
-          child: Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: colorScheme.surface,
-              shape: BoxShape.circle,
-              boxShadow: <BoxShadow>[
-                BoxShadow(
-                  color: AppColors.reliveBlack.withValues(alpha: 0.06),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: Icon(
-              Icons.calendar_month_outlined,
-              size: 18,
-              color: colorScheme.onSurface,
-            ),
-          ),
         ),
-        const SizedBox(width: 6),
-        ReliveBounceTap(
+        _TopIconButton(
+          icon: Icons.auto_awesome_outlined,
+          iconColor: semantic.accent,
+          label: l10n.organizeDeepTitle,
           hapticsEnabled: hapticsEnabled,
           onTap: onDeepOrganizeTap,
-          child: Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: colorScheme.surface,
-              shape: BoxShape.circle,
-              boxShadow: <BoxShadow>[
-                BoxShadow(
-                  color: AppColors.reliveBlack.withValues(alpha: 0.06),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: const Icon(
-              Icons.auto_awesome_outlined,
-              size: 18,
-              color: AppColors.relivePrimary,
-            ),
-          ),
         ),
         if (hasTrash) ...<Widget>[
-          const SizedBox(width: 6),
-          Semantics(
-            label: l10n.organizeViewTrash,
-            button: true,
-            child: ReliveBounceTap(
-              hapticsEnabled: hapticsEnabled,
-              onTap: onTrashTap,
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                decoration: BoxDecoration(
-                  color: AppColors.reliveRed50,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppColors.reliveRed200),
+          const SizedBox(width: AppSpacing.xxs),
+          ReliveBounceTap(
+            hapticsEnabled: hapticsEnabled,
+            semanticsButton: true,
+            semanticsLabel:
+                '${l10n.organizeViewTrash}: ${state.pendingTrashIds.length}',
+            focusBorderRadius:
+                const BorderRadius.all(Radius.circular(AppRadius.pill)),
+            onTap: onTrashTap,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 40),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm,
+                vertical: 6,
+              ),
+              decoration: BoxDecoration(
+                color: semantic.dangerSoft,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                border: Border.all(
+                  color: semantic.danger.withValues(alpha: 0.35),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    const Icon(
-                      Icons.delete_outline_rounded,
-                      size: 16,
-                      color: AppColors.reliveRed600,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${state.pendingTrashIds.length}',
-                      style: const TextStyle(
-                        color: AppColors.reliveRed600,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(
+                    Icons.delete_outline_rounded,
+                    size: 16,
+                    color: semantic.onDangerSoft,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '${state.pendingTrashIds.length}',
+                    style: AppTypography.tabular(
+                      textTheme.labelMedium?.copyWith(
+                        color: semantic.onDangerSoft,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
         ],
       ],
+    );
+  }
+}
+
+class _TopIconButton extends StatelessWidget {
+  const _TopIconButton({
+    required this.icon,
+    required this.iconColor,
+    required this.label,
+    required this.hapticsEnabled,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String label;
+  final bool hapticsEnabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final semantic = context.semanticColors;
+    return ReliveBounceTap(
+      hapticsEnabled: hapticsEnabled,
+      semanticsButton: true,
+      semanticsLabel: label,
+      focusBorderRadius:
+          const BorderRadius.all(Radius.circular(AppRadius.pill)),
+      onTap: onTap,
+      child: SizedBox(
+        width: 44,
+        height: 44,
+        child: Center(
+          child: Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: semantic.surfaceElevated,
+              shape: BoxShape.circle,
+              border: Border.all(color: semantic.borderSubtle),
+            ),
+            child: Icon(icon, size: 18, color: iconColor),
+          ),
+        ),
+      ),
     );
   }
 }

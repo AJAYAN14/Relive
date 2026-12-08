@@ -3,9 +3,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../../core/theme/app_colors.dart';
+import '../../../core/common/context_extensions.dart';
+import '../../../core/theme/app_design_tokens.dart';
 
-/// 喜欢详情页随记弹幕飘过层组件。
+/// 喜欢详情页随记弹幕飘过层组件，遵循系统减弱动态效果设置并限制轨道安全区。
 class DanmakuOverlay extends StatefulWidget {
   /// 创建弹幕展示层。
   const DanmakuOverlay({
@@ -47,7 +48,7 @@ class _ActiveDanmaku {
 }
 
 class _DanmakuOverlayState extends State<DanmakuOverlay> {
-  static const int _trackCount = 5;
+  static const int _maxTrackCount = 5;
 
   final List<_ActiveDanmaku> _activeItems = <_ActiveDanmaku>[];
   final math.Random _random = math.Random();
@@ -55,11 +56,15 @@ class _DanmakuOverlayState extends State<DanmakuOverlay> {
   int _seedCounter = 0;
   int _nextCommentIndex = 0;
   int _lastTrack = -1;
+  bool _hasInit = false;
 
   @override
-  void initState() {
-    super.initState();
-    _restartSchedule();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_hasInit) {
+      _hasInit = true;
+      _restartSchedule();
+    }
   }
 
   @override
@@ -84,7 +89,9 @@ class _DanmakuOverlayState extends State<DanmakuOverlay> {
     _nextCommentIndex = 0;
     _lastTrack = -1;
 
-    if (!widget.enabled || widget.comments.isEmpty) {
+    if (!widget.enabled ||
+        widget.comments.isEmpty ||
+        AppMotion.isReduced(context)) {
       if (mounted) {
         setState(() {});
       }
@@ -101,7 +108,10 @@ class _DanmakuOverlayState extends State<DanmakuOverlay> {
     _dispatchTimer = Timer.periodic(
       const Duration(milliseconds: 1600),
       (timer) {
-        if (!mounted || !widget.enabled || widget.comments.isEmpty) {
+        if (!mounted ||
+            !widget.enabled ||
+            widget.comments.isEmpty ||
+            AppMotion.isReduced(context)) {
           timer.cancel();
           return;
         }
@@ -121,9 +131,9 @@ class _DanmakuOverlayState extends State<DanmakuOverlay> {
     final text = widget.comments[_nextCommentIndex % widget.comments.length];
     _nextCommentIndex++;
 
-    var track = _random.nextInt(_trackCount);
+    var track = _random.nextInt(_maxTrackCount);
     if (track == _lastTrack) {
-      track = (track + 1) % _trackCount;
+      track = (track + 1) % _maxTrackCount;
     }
     _lastTrack = track;
 
@@ -154,7 +164,9 @@ class _DanmakuOverlayState extends State<DanmakuOverlay> {
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.enabled || _activeItems.isEmpty) {
+    if (!widget.enabled ||
+        _activeItems.isEmpty ||
+        AppMotion.isReduced(context)) {
       return const SizedBox.shrink();
     }
 
@@ -162,11 +174,17 @@ class _DanmakuOverlayState extends State<DanmakuOverlay> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final containerWidth = constraints.maxWidth;
+          final containerHeight = constraints.maxHeight;
           final topBase = MediaQuery.paddingOf(context).top + 76;
+          final safeBottomLimit = containerHeight - 220;
+          final maxTracks = ((safeBottomLimit - topBase) / 44)
+              .floor()
+              .clamp(1, _maxTrackCount);
 
           return Stack(
             children: _activeItems.map((entry) {
-              final topOffset = topBase + entry.trackIndex * 44.0;
+              final safeTrack = entry.trackIndex % maxTracks;
+              final topOffset = topBase + safeTrack * 44.0;
               return _DanmakuPillRunner(
                 key: ValueKey<int>(entry.key),
                 text: entry.text,
@@ -233,6 +251,8 @@ class _DanmakuPillRunnerState extends State<_DanmakuPillRunner>
 
   @override
   Widget build(BuildContext context) {
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
     return Positioned(
       top: widget.topOffset,
       left: 0,
@@ -248,12 +268,15 @@ class _DanmakuPillRunnerState extends State<_DanmakuPillRunner>
           );
         },
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.sm,
+            vertical: 6,
+          ),
           decoration: BoxDecoration(
-            color: AppColors.reliveBlack.withValues(alpha: 0.58),
-            borderRadius: BorderRadius.circular(20),
+            color: semantic.scrim,
+            borderRadius: BorderRadius.circular(AppRadius.pill),
             border: Border.all(
-              color: AppColors.reliveWhite.withValues(alpha: 0.16),
+              color: Colors.white.withValues(alpha: 0.18),
             ),
           ),
           child: Row(
@@ -267,16 +290,17 @@ class _DanmakuPillRunnerState extends State<_DanmakuPillRunner>
                   fit: BoxFit.cover,
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: AppSpacing.xs),
               ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: widget.containerWidth * 0.7),
+                constraints: BoxConstraints(
+                  maxWidth: math.min(widget.containerWidth * 0.7, 360.0),
+                ),
                 child: Text(
                   widget.text,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.reliveWhite,
-                    fontSize: 13,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: Colors.white,
                     fontWeight: FontWeight.w500,
                   ),
                 ),

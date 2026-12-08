@@ -2,16 +2,18 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-/// 列表项或卡片错落入场动画包装组件。
+import '../theme/app_design_tokens.dart';
+
+/// 列表项或卡片错落入场动画包装组件，遵循系统减弱动态效果设置。
 class ReliveStaggeredReveal extends StatefulWidget {
   /// 创建一个错落入场包装组件。
   const ReliveStaggeredReveal({
     required this.index,
     super.key,
     this.revealKey,
-    this.baseDelay = const Duration(milliseconds: 50),
-    this.duration = const Duration(milliseconds: 400),
-    this.offsetY = 100.0,
+    this.baseDelay = const Duration(milliseconds: 40),
+    this.duration = const Duration(milliseconds: 280),
+    this.offsetY = 24.0,
     this.skipAnimation = false,
     required this.child,
   });
@@ -46,8 +48,8 @@ class _ReliveStaggeredRevealState extends State<ReliveStaggeredReveal>
   late final AnimationController _controller;
   late final Animation<double> _alphaAnimation;
   late final Animation<double> _offsetAnimation;
-  late final Animation<double> _scaleAnimation;
   Timer? _delayTimer;
+  bool _hasStarted = false;
 
   @override
   void initState() {
@@ -59,18 +61,25 @@ class _ReliveStaggeredRevealState extends State<ReliveStaggeredReveal>
     );
     _alphaAnimation = CurvedAnimation(
       parent: _controller,
-      curve: const Interval(0.0, 0.8, curve: Curves.fastOutSlowIn),
+      curve: const Interval(0.0, 0.85, curve: AppMotion.standardCurve),
     );
     _offsetAnimation = CurvedAnimation(
       parent: _controller,
-      curve: Curves.easeOutCubic,
+      curve: AppMotion.standardCurve,
     );
-    _scaleAnimation = CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeOutBack,
-    );
+  }
 
-    if (!widget.skipAnimation) {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.skipAnimation || AppMotion.isReduced(context)) {
+      _delayTimer?.cancel();
+      _controller.value = 1.0;
+      _hasStarted = true;
+      return;
+    }
+    if (!_hasStarted) {
+      _hasStarted = true;
       _scheduleStart();
     }
   }
@@ -78,7 +87,7 @@ class _ReliveStaggeredRevealState extends State<ReliveStaggeredReveal>
   @override
   void didUpdateWidget(covariant ReliveStaggeredReveal oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.skipAnimation) {
+    if (widget.skipAnimation || AppMotion.isReduced(context)) {
       _delayTimer?.cancel();
       _controller.value = 1.0;
       return;
@@ -91,7 +100,7 @@ class _ReliveStaggeredRevealState extends State<ReliveStaggeredReveal>
   }
 
   void _scheduleStart() {
-    final delay = widget.baseDelay * widget.index;
+    final delay = widget.baseDelay * widget.index.clamp(0, 12);
     if (delay == Duration.zero) {
       _controller.forward();
       return;
@@ -112,7 +121,7 @@ class _ReliveStaggeredRevealState extends State<ReliveStaggeredReveal>
 
   @override
   Widget build(BuildContext context) {
-    if (widget.skipAnimation) {
+    if (widget.skipAnimation || AppMotion.isReduced(context)) {
       return widget.child;
     }
     return AnimatedBuilder(
@@ -120,15 +129,11 @@ class _ReliveStaggeredRevealState extends State<ReliveStaggeredReveal>
       builder: (context, child) {
         final alpha = _alphaAnimation.value.clamp(0.0, 1.0);
         final translateY = widget.offsetY * (1.0 - _offsetAnimation.value);
-        final scale = 0.9 + 0.1 * _scaleAnimation.value;
         return Opacity(
           opacity: alpha,
           child: Transform.translate(
             offset: Offset(0, translateY),
-            child: Transform.scale(
-              scale: scale,
-              child: child,
-            ),
+            child: child,
           ),
         );
       },

@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/common/context_extensions.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_design_tokens.dart';
+import '../../../core/ui/relive_bounce_tap.dart';
 import '../model/stats_models.dart';
 
 /// 年度/月度统计周期切换胶囊控件。
@@ -27,13 +28,16 @@ class StatsPeriodSegmentedControl extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final colorScheme = Theme.of(context).colorScheme;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+    final animDuration = AppMotion.resolveDuration(context, AppMotion.fast);
 
     return Container(
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.all(AppSpacing.xxs),
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(50),
+        color: semantic.surfaceMuted,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        border: Border.all(color: semantic.borderSubtle),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -43,7 +47,12 @@ class StatsPeriodSegmentedControl extends StatelessWidget {
               ? l10n.statsPeriodYear
               : l10n.statsPeriodMonth;
 
-          return GestureDetector(
+          return ReliveBounceTap(
+            semanticsButton: true,
+            semanticsSelected: isSelected,
+            semanticsLabel: label,
+            focusBorderRadius:
+                const BorderRadius.all(Radius.circular(AppRadius.pill)),
             onTap: () {
               if (!isSelected) {
                 if (isHapticsEnabled) {
@@ -53,25 +62,38 @@ class StatsPeriodSegmentedControl extends StatelessWidget {
               }
             },
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              decoration: BoxDecoration(
-                color: isSelected ? colorScheme.surface : Colors.transparent,
-                borderRadius: BorderRadius.circular(50),
+              duration: animDuration,
+              curve: AppMotion.standardCurve,
+              constraints: const BoxConstraints(minHeight: 36),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: 6,
               ),
+              decoration: BoxDecoration(
+                color: isSelected ? semantic.surface : Colors.transparent,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                boxShadow: isSelected
+                    ? <BoxShadow>[
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.06),
+                          blurRadius: 4,
+                          offset: const Offset(0, 1),
+                        ),
+                      ]
+                    : const <BoxShadow>[],
+              ),
+              alignment: Alignment.center,
               child: Text(
                 label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                  color: isSelected
-                      ? colorScheme.onSurface
-                      : AppColors.reliveGray500,
+                style: textTheme.labelLarge?.copyWith(
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  color:
+                      isSelected ? semantic.textPrimary : semantic.textSecondary,
                 ),
               ),
             ),
           );
-        }).toList(),
+        }).toList(growable: false),
       ),
     );
   }

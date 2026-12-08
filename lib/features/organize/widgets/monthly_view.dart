@@ -6,8 +6,11 @@ import '../../../core/model/media_item.dart';
 import '../../../core/model/swipe_direction.dart';
 import '../../../core/model/undo_action.dart';
 import '../../../core/model/undo_animation_target.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_design_tokens.dart';
+import '../../../core/theme/app_typography.dart';
 import '../../../core/ui/relive_bounce_tap.dart';
+import '../../../core/ui/relive_button.dart';
+import '../../../core/ui/relive_responsive_scaffold.dart';
 import '../../../core/ui/relive_staggered_reveal.dart';
 import '../organize_controller.dart';
 import 'organize_card_stack.dart';
@@ -32,7 +35,7 @@ class _YearGroupSection {
   final List<_MonthGroupBucket> months;
 }
 
-/// 按年份与月份聚类的 12 阶色块整理概览视图。
+/// 按年份与月份聚类的月度整理概览视图。
 class MonthlyListView extends StatefulWidget {
   /// 创建一个月度聚合视图。
   const MonthlyListView({
@@ -72,23 +75,7 @@ class MonthlyListView extends StatefulWidget {
 }
 
 class _MonthlyListViewState extends State<MonthlyListView> {
-  static const List<Color> _monthColors = <Color>[
-    AppColors.reliveParticleGold,
-    AppColors.reliveParticleRed,
-    AppColors.reliveParticleTeal,
-    AppColors.reliveParticleBlue,
-    AppColors.reliveParticleGreen,
-    AppColors.reliveParticleOrange,
-    AppColors.reliveParticleLightBlue,
-    AppColors.reliveMonthPurple,
-    AppColors.reliveMonthIndigo,
-    AppColors.reliveMonthDeepBlue,
-    AppColors.reliveMonthCream,
-    AppColors.reliveMonthOlive,
-  ];
-
   List<_YearGroupSection> _yearSections = const <_YearGroupSection>[];
-  Map<String, Color> _monthColorMap = const <String, Color>{};
 
   @override
   void initState() {
@@ -118,35 +105,20 @@ class _MonthlyListViewState extends State<MonthlyListView> {
     final sortedKeys = byMonth.keys.toList(growable: false)
       ..sort((a, b) => b.compareTo(a));
 
-    final colorMap = <String, Color>{};
     final byYear = <String, List<_MonthGroupBucket>>{};
-    var colorIdx = 0;
-
     for (final key in sortedKeys) {
       final items = byMonth[key]!;
-      final processed =
-          items.where((e) => widget.processedIds.contains(e.id)).length;
-      final isDone = items.isNotEmpty && processed == items.length;
-      if (isDone) {
-        colorMap[key] = AppColors.reliveGray100;
-      } else {
-        colorMap[key] = _monthColors[colorIdx % _monthColors.length];
-        colorIdx++;
-      }
       final year = key.split('-').first;
       byYear
           .putIfAbsent(year, () => <_MonthGroupBucket>[])
           .add(_MonthGroupBucket(monthKey: key, items: items));
     }
 
-    final sections = byYear.entries
+    _yearSections = byYear.entries
         .map(
           (entry) => _YearGroupSection(year: entry.key, months: entry.value),
         )
         .toList(growable: false);
-
-    _yearSections = sections;
-    _monthColorMap = colorMap;
   }
 
   String _formatMonthName(BuildContext context, String monthKey) {
@@ -163,183 +135,287 @@ class _MonthlyListViewState extends State<MonthlyListView> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
     final isAllSelected = widget.currentMonth.toLowerCase() == 'all';
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     return Material(
-      color: AppColors.reliveWhite,
-      child: SafeArea(
-        child: Column(
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-              child: Stack(
-                alignment: Alignment.center,
-                children: <Widget>[
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: ReliveBounceTap(
-                      hapticsEnabled: widget.hapticsEnabled,
-                      onTap: widget.onBack,
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: AppColors.reliveBlack.withValues(alpha: 0.05),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.arrow_back_rounded,
-                          color: AppColors.reliveBlack,
-                          semanticLabel: l10n.organizeBack,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Text(
-                    l10n.organizeMonthlyTitle,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.reliveBlack,
-                    ),
-                  ),
-                ],
+      color: semantic.canvas,
+      child: Column(
+        children: <Widget>[
+          RelivePageHeader(
+            title: l10n.organizeMonthlyTitle,
+            backTooltip: l10n.organizeBack,
+            onBack: widget.onBack,
+          ),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.only(
+                top: AppSpacing.xs,
+                bottom: AppSpacing.xxl + bottomInset,
               ),
-            ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 80),
-                children: <Widget>[
-                  const SizedBox(height: 16),
-                  ReliveStaggeredReveal(
-                    index: 1,
-                    child: ReliveBounceTap(
-                      hapticsEnabled: widget.hapticsEnabled,
-                      onTap: widget.onAllClick,
-                      child: Container(
-                        height: 80,
-                        padding: const EdgeInsets.symmetric(horizontal: 24),
-                        decoration: BoxDecoration(
-                          color: AppColors.reliveGray100,
-                          borderRadius: BorderRadius.circular(24),
-                        ),
-                        child: Row(
-                          children: <Widget>[
-                            Text(
-                              l10n.organizeFilterAll,
-                              style: const TextStyle(
-                                fontSize: 24,
-                                fontFamily: 'serif',
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.reliveBlack,
+              children: <Widget>[
+                ReliveResponsiveContainer(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.lg,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      ReliveStaggeredReveal(
+                        index: 0,
+                        child: ReliveBounceTap(
+                          hapticsEnabled: widget.hapticsEnabled,
+                          semanticsButton: true,
+                          semanticsSelected: isAllSelected,
+                          semanticsLabel: l10n.organizeFilterAll,
+                          focusBorderRadius: AppRadius.mdAll,
+                          onTap: widget.onAllClick,
+                          child: Container(
+                            constraints: const BoxConstraints(minHeight: 72),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.lg,
+                              vertical: AppSpacing.md,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isAllSelected
+                                  ? semantic.accentSoft
+                                  : semantic.surface,
+                              borderRadius: AppRadius.mdAll,
+                              border: Border.all(
+                                color: isAllSelected
+                                    ? semantic.accent
+                                    : semantic.borderSubtle,
+                                width: isAllSelected ? 1.5 : 1,
                               ),
                             ),
-                            const Spacer(),
-                            if (isAllSelected)
-                              const Icon(
-                                Icons.check_rounded,
-                                color: AppColors.reliveBlack,
-                                size: 24,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  for (final section in _yearSections) ...<Widget>[
-                    Padding(
-                      padding: const EdgeInsets.only(top: 28, bottom: 14),
-                      child: Text(
-                        section.year,
-                        style: const TextStyle(
-                          fontSize: 56,
-                          fontFamily: 'serif',
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.reliveBlack,
-                        ),
-                      ),
-                    ),
-                    ...List<Widget>.generate(section.months.length, (index) {
-                      final bucket = section.months[index];
-                      final items = bucket.items;
-                      final total = items.length;
-                      final processedCount = items
-                          .where((e) => widget.processedIds.contains(e.id))
-                          .length;
-                      final isDone = total > 0 && processedCount == total;
-                      final isSelected = bucket.monthKey.toLowerCase() ==
-                          widget.currentMonth.toLowerCase();
-                      final cardColor =
-                          _monthColorMap[bucket.monthKey] ?? AppColors.reliveGray100;
-
-                      return Padding(
-                        key: ValueKey<String>('month_${bucket.monthKey}'),
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: ReliveStaggeredReveal(
-                          index: 2 + (index % 4),
-                          child: ReliveBounceTap(
-                            hapticsEnabled: widget.hapticsEnabled,
-                            onTap: () =>
-                                widget.onMonthClick(bucket.monthKey, items),
-                            child: Container(
-                              height: 102,
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 24),
-                              decoration: BoxDecoration(
-                                color: cardColor,
-                                borderRadius: BorderRadius.circular(24),
-                              ),
-                              child: Row(
-                                children: <Widget>[
-                                  Text(
-                                    _formatMonthName(context, bucket.monthKey),
-                                    style: TextStyle(
-                                      fontSize: 30,
-                                      fontFamily: 'serif',
-                                      fontWeight: FontWeight.bold,
-                                      color: isDone && !isSelected
-                                          ? AppColors.reliveBlack
-                                              .withValues(alpha: 0.3)
-                                          : AppColors.reliveBlack,
+                            child: Row(
+                              children: <Widget>[
+                                Expanded(
+                                  child: Text(
+                                    l10n.organizeFilterAll,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: textTheme.headlineSmall?.copyWith(
+                                      color: isAllSelected
+                                          ? semantic.onAccentSoft
+                                          : semantic.textPrimary,
                                     ),
                                   ),
-                                  const Spacer(),
-                                  if (isSelected)
-                                    const Icon(
-                                      Icons.check_rounded,
-                                      color: AppColors.reliveBlack,
-                                      size: 28,
-                                    )
-                                  else if (isDone)
-                                    const Icon(
-                                      Icons.check_circle_outline_rounded,
-                                      color: AppColors.reliveGreen500,
-                                      size: 24,
-                                    )
-                                  else
-                                    Text(
-                                      '$processedCount/$total',
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontFamily: 'monospace',
-                                        fontWeight: FontWeight.bold,
-                                        color: AppColors.reliveBlack
-                                            .withValues(alpha: 0.6),
-                                      ),
-                                    ),
-                                ],
+                                ),
+                                if (isAllSelected)
+                                  Icon(
+                                    Icons.check_circle_rounded,
+                                    color: semantic.accent,
+                                    size: 24,
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      for (final section in _yearSections) ...<Widget>[
+                        Padding(
+                          padding: const EdgeInsets.only(
+                            top: AppSpacing.xl,
+                            bottom: AppSpacing.sm,
+                          ),
+                          child: Text(
+                            section.year,
+                            style: AppTypography.tabular(
+                              textTheme.headlineMedium?.copyWith(
+                                color: semantic.textPrimary,
                               ),
                             ),
                           ),
                         ),
-                      );
-                    }),
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final useTwoColumns = constraints.maxWidth >= 520;
+                            if (!useTwoColumns) {
+                              return Column(
+                                children: List<Widget>.generate(
+                                  section.months.length,
+                                  (index) => Padding(
+                                    padding: const EdgeInsets.only(
+                                      bottom: AppSpacing.sm,
+                                    ),
+                                    child: _buildMonthCard(
+                                      context,
+                                      section.months[index],
+                                      index,
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }
+
+                            final rows = <Widget>[];
+                            for (var i = 0;
+                                i < section.months.length;
+                                i += 2) {
+                              final first = section.months[i];
+                              final second = i + 1 < section.months.length
+                                  ? section.months[i + 1]
+                                  : null;
+                              rows.add(
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    bottom: AppSpacing.sm,
+                                  ),
+                                  child: IntrinsicHeight(
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: <Widget>[
+                                        Expanded(
+                                          child: _buildMonthCard(
+                                            context,
+                                            first,
+                                            i,
+                                          ),
+                                        ),
+                                        const SizedBox(width: AppSpacing.sm),
+                                        Expanded(
+                                          child: second != null
+                                              ? _buildMonthCard(
+                                                  context,
+                                                  second,
+                                                  i + 1,
+                                                )
+                                              : const SizedBox.shrink(),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }
+                            return Column(children: rows);
+                          },
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMonthCard(
+    BuildContext context,
+    _MonthGroupBucket bucket,
+    int index,
+  ) {
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+    final items = bucket.items;
+    final total = items.length;
+    final processedCount =
+        items.where((e) => widget.processedIds.contains(e.id)).length;
+    final isDone = total > 0 && processedCount == total;
+    final isSelected =
+        bucket.monthKey.toLowerCase() == widget.currentMonth.toLowerCase();
+    final monthTitle = _formatMonthName(context, bucket.monthKey);
+    final progress = total > 0 ? processedCount / total : 0.0;
+
+    return ReliveStaggeredReveal(
+      key: ValueKey<String>('month_${bucket.monthKey}'),
+      index: 1 + (index % 4),
+      child: ReliveBounceTap(
+        hapticsEnabled: widget.hapticsEnabled,
+        semanticsButton: true,
+        semanticsSelected: isSelected,
+        semanticsLabel: '$monthTitle $processedCount/$total',
+        focusBorderRadius: AppRadius.mdAll,
+        onTap: () => widget.onMonthClick(bucket.monthKey, items),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 84),
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: isSelected ? semantic.accentSoft : semantic.surface,
+            borderRadius: AppRadius.mdAll,
+            border: Border.all(
+              color: isSelected ? semantic.accent : semantic.borderSubtle,
+              width: isSelected ? 1.5 : 1,
+            ),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      monthTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.titleLarge?.copyWith(
+                        color: isSelected
+                            ? semantic.onAccentSoft
+                            : (isDone
+                                ? semantic.textSecondary
+                                : semantic.textPrimary),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  if (isDone)
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: semantic.successSoft,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.check_rounded,
+                        color: semantic.onSuccessSoft,
+                        size: 16,
+                      ),
+                    ),
+                  if (isSelected) ...<Widget>[
+                    const SizedBox(width: AppSpacing.xxs),
+                    Icon(
+                      Icons.radio_button_checked_rounded,
+                      color: semantic.accent,
+                      size: 20,
+                    ),
+                  ],
+                  if (!isDone) ...<Widget>[
+                    const SizedBox(width: AppSpacing.xs),
+                    Text(
+                      '$processedCount/$total',
+                      style: AppTypography.tabular(
+                        textTheme.labelLarge?.copyWith(
+                          color: isSelected
+                              ? semantic.onAccentSoft
+                              : semantic.textSecondary,
+                        ),
+                      ),
+                    ),
                   ],
                 ],
               ),
-            ),
-          ],
+              const SizedBox(height: AppSpacing.sm),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 4,
+                  backgroundColor: semantic.borderSubtle,
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    isDone ? semantic.success : semantic.accent,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -446,46 +522,51 @@ class _MonthlyReviewViewState extends State<MonthlyReviewView> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final topPadding = MediaQuery.paddingOf(context).top;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+    final bottomPadding = MediaQuery.paddingOf(context).bottom;
 
     return Material(
-      color: AppColors.reliveReviewBackground,
+      color: semantic.canvas,
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
           if (_queue.isEmpty)
             Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  const Icon(
-                    Icons.check_circle_outline_rounded,
-                    color: AppColors.reliveGreen500,
-                    size: 64,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    l10n.organizeMonthlyDoneTitle,
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontFamily: 'serif',
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.reliveBlack,
-                    ),
-                  ),
-                  const SizedBox(height: 32),
-                  FilledButton(
-                    onPressed: widget.onBack,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.reliveBlack,
-                      foregroundColor: AppColors.reliveWhite,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(24),
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Container(
+                      width: 72,
+                      height: 72,
+                      decoration: BoxDecoration(
+                        color: semantic.successSoft,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.check_circle_outline_rounded,
+                        color: semantic.onSuccessSoft,
+                        size: 36,
                       ),
                     ),
-                    child: Text(l10n.organizeMonthlyDoneButton),
-                  ),
-                ],
+                    const SizedBox(height: AppSpacing.md),
+                    Text(
+                      l10n.organizeMonthlyDoneTitle,
+                      textAlign: TextAlign.center,
+                      style: textTheme.headlineSmall?.copyWith(
+                        color: semantic.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xl),
+                    ReliveButton(
+                      isPrimary: true,
+                      onTap: widget.onBack,
+                      child: Text(l10n.organizeMonthlyDoneButton),
+                    ),
+                  ],
+                ),
               ),
             )
           else
@@ -505,100 +586,82 @@ class _MonthlyReviewViewState extends State<MonthlyReviewView> {
               },
             ),
           Positioned(
-            top: topPadding + 12,
-            left: 16,
-            right: 16,
-            child: Row(
-              children: <Widget>[
-                ReliveBounceTap(
-                  hapticsEnabled: widget.controller.isHapticsEnabled,
-                  onTap: widget.onBack,
-                  child: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: AppColors.reliveBlack.withValues(alpha: 0.2),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.arrow_back_rounded,
-                      color: AppColors.reliveWhite,
-                      semanticLabel: l10n.organizeBack,
-                    ),
-                  ),
-                ),
-                const Spacer(),
-                if (_queue.isNotEmpty)
-                  Text(
-                    l10n.organizeMonthlyRemaining(_queue.length),
-                    style: TextStyle(
-                      color: AppColors.reliveBlack.withValues(alpha: 0.55),
-                      fontFamily: 'monospace',
-                      fontSize: 14,
-                    ),
-                  ),
-                const Spacer(),
-                if (widget.pendingTrashCount > 0)
-                  ReliveBounceTap(
-                    hapticsEnabled: widget.controller.isHapticsEnabled,
-                    onTap: widget.onTrashClick,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
+            top: 0,
+            left: 0,
+            right: 0,
+            child: RelivePageHeader(
+              title: _queue.isNotEmpty
+                  ? l10n.organizeMonthlyRemaining(_queue.length)
+                  : l10n.organizeMonthlyTitle,
+              backTooltip: l10n.organizeBack,
+              onBack: widget.onBack,
+              trailing: widget.pendingTrashCount > 0
+                  ? ReliveBounceTap(
+                      hapticsEnabled: widget.controller.isHapticsEnabled,
+                      semanticsButton: true,
+                      semanticsLabel:
+                          '${l10n.organizeViewTrash}: ${widget.pendingTrashCount}',
+                      focusBorderRadius: const BorderRadius.all(
+                        Radius.circular(AppRadius.pill),
                       ),
-                      decoration: BoxDecoration(
-                        color: AppColors.reliveRed50,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: AppColors.reliveRed200),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          const Icon(
-                            Icons.delete_outline_rounded,
-                            size: 16,
-                            color: AppColors.reliveRed600,
+                      onTap: widget.onTrashClick,
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 40),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.sm,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: semantic.dangerSoft,
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
+                          border: Border.all(
+                            color: semantic.danger.withValues(alpha: 0.35),
                           ),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${widget.pendingTrashCount}',
-                            style: const TextStyle(
-                              color: AppColors.reliveRed600,
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Icon(
+                              Icons.delete_outline_rounded,
+                              size: 16,
+                              color: semantic.onDangerSoft,
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 4),
+                            Text(
+                              '${widget.pendingTrashCount}',
+                              style: AppTypography.tabular(
+                                textTheme.labelMedium?.copyWith(
+                                  color: semantic.onDangerSoft,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  )
-                else
-                  const SizedBox(width: 40),
-              ],
+                    )
+                  : null,
             ),
           ),
           if (_undoStack.isNotEmpty)
             Positioned(
-              bottom: 56,
+              bottom: AppSpacing.xl + bottomPadding,
               left: 0,
               right: 0,
               child: Center(
-                child: OutlinedButton.icon(
-                  onPressed: _onUndo,
-                  style: OutlinedButton.styleFrom(
-                    backgroundColor: AppColors.reliveWhite.withValues(alpha: 0.9),
-                    foregroundColor:
-                        AppColors.reliveBlack.withValues(alpha: 0.65),
-                    side: BorderSide(
-                      color: AppColors.reliveBlack.withValues(alpha: 0.1),
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(30),
-                    ),
+                child: ReliveButton(
+                  backgroundColor: semantic.surfaceElevated,
+                  foregroundColor: semantic.textPrimary,
+                  borderColor: semantic.borderSubtle,
+                  onTap: _onUndo,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      const Icon(Icons.replay_rounded, size: 16),
+                      const SizedBox(width: AppSpacing.xs),
+                      Text(l10n.organizeUndo),
+                    ],
                   ),
-                  icon: const Icon(Icons.replay_rounded, size: 16),
-                  label: Text(l10n.organizeUndo),
                 ),
               ),
             ),

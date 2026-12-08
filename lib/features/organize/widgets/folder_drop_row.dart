@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/common/context_extensions.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_design_tokens.dart';
 import '../model/organize_models.dart';
 
 /// 底部相册拖拽投放横向栏组件，支持“新建相册”目标与命中弹性放大反馈。
@@ -72,6 +72,7 @@ class _FolderDropRowState extends State<FolderDropRow> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final duration = AppMotion.resolveDuration(context, AppMotion.fast);
     final allTargets = <FolderDropData>[
       FolderDropData(
         id: 'new_folder',
@@ -83,11 +84,11 @@ class _FolderDropRowState extends State<FolderDropRow> {
 
     return AnimatedSlide(
       offset: widget.visible ? Offset.zero : const Offset(0, 1),
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeOutCubic,
+      duration: duration,
+      curve: AppMotion.standardCurve,
       child: AnimatedOpacity(
         opacity: widget.visible ? 1.0 : 0.0,
-        duration: const Duration(milliseconds: 200),
+        duration: duration,
         child: IgnorePointer(
           ignoring: !widget.visible,
           child: SizedBox(
@@ -102,10 +103,12 @@ class _FolderDropRowState extends State<FolderDropRow> {
               child: ListView.separated(
                 controller: _scrollController,
                 scrollDirection: Axis.horizontal,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm,
+                ),
                 itemCount: allTargets.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
                 itemBuilder: (context, index) {
                   final folder = allTargets[index];
                   return _FolderDropItem(
@@ -135,18 +138,21 @@ class _FolderDropItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
     final isNew = folder.id == 'new_folder';
-    final itemWidth = isActive ? 88.0 : 68.0;
+    final itemWidth = isActive ? 88.0 : 70.0;
+    final duration = AppMotion.resolveDuration(context, AppMotion.fast);
 
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOutBack,
+      duration: duration,
+      curve: AppMotion.emphasizeCurve,
       width: itemWidth,
-      transform: Matrix4.translationValues(0, isActive ? -8.0 : 0.0, 0),
+      transform: Matrix4.translationValues(0, isActive ? -6.0 : 0.0, 0),
       child: AnimatedScale(
-        scale: isActive ? 1.15 : 0.9,
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutBack,
+        scale: isActive ? 1.1 : 0.94,
+        duration: duration,
+        curve: AppMotion.emphasizeCurve,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
@@ -154,16 +160,15 @@ class _FolderDropItem extends StatelessWidget {
               width: 64,
               height: 64,
               decoration: BoxDecoration(
-                color: isActive ? AppColors.reliveBlue50 : AppColors.reliveWhite,
-                borderRadius: BorderRadius.circular(16),
+                color: isActive ? semantic.accentSoft : semantic.surfaceElevated,
+                borderRadius: AppRadius.smAll,
                 border: Border.all(
-                  width: 2,
-                  color:
-                      isActive ? AppColors.reliveBlue500 : Colors.transparent,
+                  width: isActive ? 2 : 1,
+                  color: isActive ? semantic.accent : semantic.borderSubtle,
                 ),
                 boxShadow: <BoxShadow>[
                   BoxShadow(
-                    color: AppColors.reliveBlack.withValues(alpha: 0.08),
+                    color: Colors.black.withValues(alpha: 0.1),
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),
@@ -173,12 +178,10 @@ class _FolderDropItem extends StatelessWidget {
                 isNew
                     ? Icons.create_new_folder_outlined
                     : Icons.folder_outlined,
-                size: 30,
+                size: 28,
                 color: isActive
-                    ? AppColors.reliveBlue500
-                    : (isNew
-                        ? AppColors.reliveBlack.withValues(alpha: 0.65)
-                        : AppColors.reliveAmber500),
+                    ? semantic.accent
+                    : (isNew ? semantic.textSecondary : semantic.warning),
               ),
             ),
             const SizedBox(height: 6),
@@ -187,12 +190,9 @@ class _FolderDropItem extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: isActive ? FontWeight.bold : FontWeight.w500,
-                color: isActive
-                    ? AppColors.reliveBlue500
-                    : AppColors.reliveBlack.withValues(alpha: 0.8),
+              style: textTheme.labelMedium?.copyWith(
+                fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+                color: isActive ? semantic.accent : semantic.textPrimary,
               ),
             ),
           ],

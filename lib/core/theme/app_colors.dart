@@ -2,6 +2,53 @@ import 'package:flutter/material.dart';
 
 /// 应用程序静态配色常量表。
 abstract final class AppColors {
+  /// 核心品牌主色（经 AA 级对比度校准）。
+  static const Color reliveAccentLight = Color(0xFFC2410C);
+  static const Color reliveAccentDark = Color(0xFFFB923C);
+  static const Color reliveAccentContainerLight = Color(0xFFFFEBE6);
+  static const Color reliveAccentOnContainerLight = Color(0xFF9A3412);
+  static const Color reliveAccentContainerDark = Color(0xFF5C210B);
+  static const Color reliveAccentOnContainerDark = Color(0xFFFFEDD5);
+
+  /// 画廊中性色阶（禁止深色模式使用纯黑背景）。
+  static const Color reliveCanvasLight = Color(0xFFF7F7F5);
+  static const Color reliveSurfaceMutedLight = Color(0xFFEFEFEA);
+  static const Color reliveBorderLight = Color(0xFFE2E2DC);
+  static const Color reliveInkLight = Color(0xFF18181B);
+  static const Color reliveInkSecondaryLight = Color(0xFF52525B);
+  static const Color reliveInkMutedLight = Color(0xFF6B7280);
+
+  static const Color reliveCanvasDark = Color(0xFF111113);
+  static const Color reliveSurfaceDark = Color(0xFF1A1A1E);
+  static const Color reliveSurfaceElevatedDark = Color(0xFF25252B);
+  static const Color reliveBorderDark = Color(0xFF2E2E36);
+  static const Color reliveInkDark = Color(0xFFF4F4F5);
+  static const Color reliveInkSecondaryDark = Color(0xFFA1A1AA);
+  static const Color reliveNavDark = Color(0xFF1C1C21);
+
+  /// 语义状态校准色（浅/深双模式）。
+  static const Color reliveSuccessLight = Color(0xFF15803D);
+  static const Color reliveSuccessSoftLight = Color(0xFFDCFCE7);
+  static const Color reliveSuccessDark = Color(0xFF86EFAC);
+  static const Color reliveSuccessSoftDark = Color(0xFF143322);
+
+  static const Color reliveWarningLight = Color(0xFF92400E);
+  static const Color reliveWarningSoftLight = Color(0xFFFEF3C7);
+  static const Color reliveWarningDark = Color(0xFFFCD34D);
+  static const Color reliveWarningSoftDark = Color(0xFF3A280A);
+
+  static const Color reliveInfoLight = Color(0xFF1D4ED8);
+  static const Color reliveInfoSoftLight = Color(0xFFEFF6FF);
+  static const Color reliveInfoDark = Color(0xFF93C5FD);
+  static const Color reliveInfoSoftDark = Color(0xFF172554);
+
+  static const Color reliveDangerLight = Color(0xFFB91C1C);
+  static const Color reliveDangerSoftLight = Color(0xFFFEE2E2);
+  static const Color reliveDangerOnSoftLight = Color(0xFF991B1B);
+  static const Color reliveDangerDark = Color(0xFFF87171);
+  static const Color reliveDangerSoftDark = Color(0xFF3B1316);
+  static const Color reliveDangerOnSoftDark = Color(0xFFFCA5A5);
+
   /// 核心品牌主色。
   static const Color relivePrimary = Color(0xFFFF7043);
   static const Color relivePrimaryLight = Color(0xFFFF8A65);

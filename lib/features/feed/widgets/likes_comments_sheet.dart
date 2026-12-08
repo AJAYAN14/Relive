@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/common/context_extensions.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_design_tokens.dart';
+import '../../../core/theme/app_typography.dart';
 import '../feed_controller.dart';
 
 /// 喜欢详情页随记评论底部弹窗面板。
@@ -44,38 +45,60 @@ class _LikesCommentsSheetState extends State<LikesCommentsSheet> {
 
   Future<void> _showCommentActions(int index, String text) async {
     final l10n = context.l10n;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
     final messenger = ScaffoldMessenger.of(context);
     final action = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: AppColors.reliveGray900,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+      backgroundColor: Colors.transparent,
       builder: (sheetContext) {
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              ListTile(
-                leading: const Icon(Icons.copy_rounded, color: AppColors.reliveWhite),
-                title: Text(
-                  l10n.feedLikesCopyComment,
-                  style: const TextStyle(color: AppColors.reliveWhite),
+        return Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints:
+                const BoxConstraints(maxWidth: AppBreakpoints.modalMaxWidth),
+            child: Container(
+              decoration: BoxDecoration(
+                color: semantic.surfaceElevated,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(AppRadius.md),
                 ),
-                onTap: () => Navigator.of(sheetContext).pop('copy'),
               ),
-              ListTile(
-                leading: const Icon(
-                  Icons.delete_outline_rounded,
-                  color: AppColors.reliveRed500,
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    ListTile(
+                      leading: Icon(
+                        Icons.copy_rounded,
+                        color: semantic.textPrimary,
+                      ),
+                      title: Text(
+                        l10n.feedLikesCopyComment,
+                        style: textTheme.bodyLarge?.copyWith(
+                          color: semantic.textPrimary,
+                        ),
+                      ),
+                      onTap: () => Navigator.of(sheetContext).pop('copy'),
+                    ),
+                    ListTile(
+                      leading: Icon(
+                        Icons.delete_outline_rounded,
+                        color: semantic.danger,
+                      ),
+                      title: Text(
+                        l10n.feedLikesDeleteComment,
+                        style: textTheme.bodyLarge?.copyWith(
+                          color: semantic.danger,
+                        ),
+                      ),
+                      onTap: () => Navigator.of(sheetContext).pop('delete'),
+                    ),
+                  ],
                 ),
-                title: Text(
-                  l10n.feedLikesDeleteComment,
-                  style: const TextStyle(color: AppColors.reliveRed500),
-                ),
-                onTap: () => Navigator.of(sheetContext).pop('delete'),
               ),
-            ],
+            ),
           ),
         );
       },
@@ -102,14 +125,18 @@ class _LikesCommentsSheetState extends State<LikesCommentsSheet> {
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(l10n.feedCancelButton),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
               child: Text(
-                l10n.feedLikesDeleteComment,
-                style: const TextStyle(color: AppColors.reliveRed500),
+                l10n.feedCancelButton,
+                style: TextStyle(color: semantic.textSecondary),
               ),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              style: FilledButton.styleFrom(
+                backgroundColor: semantic.danger,
+                foregroundColor: Colors.white,
+              ),
+              child: Text(l10n.feedLikesDeleteComment),
             ),
           ],
         ),
@@ -123,165 +150,204 @@ class _LikesCommentsSheetState extends State<LikesCommentsSheet> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
     final viewInsets = MediaQuery.viewInsetsOf(context);
+    final isZh = Localizations.localeOf(context).languageCode.startsWith('zh');
 
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
         final comments = widget.controller.getComments(widget.mediaId);
+        final headerText = isZh
+            ? '${comments.length} ${l10n.feedLikesCommentsHeader}'
+            : '${l10n.feedLikesCommentsHeader} (${comments.length})';
+
         return Padding(
           padding: EdgeInsets.only(bottom: viewInsets.bottom),
-          child: Container(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * 0.65,
-            ),
-            decoration: const BoxDecoration(
-              color: AppColors.reliveGray900,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-            ),
-            child: SafeArea(
-              top: false,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 16,
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        Text(
-                          '${l10n.feedLikesCommentsHeader} (${comments.length})',
-                          style: const TextStyle(
-                            color: AppColors.reliveWhite,
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: AppBreakpoints.modalMaxWidth,
+                maxHeight: MediaQuery.sizeOf(context).height * 0.65,
+              ),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: semantic.surfaceElevated,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(AppRadius.md),
                   ),
-                  const Divider(height: 1, color: AppColors.reliveGray800),
-                  if (comments.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 36),
-                      child: Text(
-                        l10n.feedLikesCommentPlaceholder,
-                        style: TextStyle(
-                          color: AppColors.reliveWhite.withValues(alpha: 0.45),
-                          fontSize: 14,
-                        ),
-                      ),
-                    )
-                  else
-                    Flexible(
-                      child: ListView.separated(
-                        shrinkWrap: true,
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Padding(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
+                          horizontal: AppSpacing.lg,
+                          vertical: AppSpacing.md,
                         ),
-                        itemCount: comments.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 12),
-                        itemBuilder: (context, index) {
-                          final text = comments[index];
-                          return InkWell(
-                            key: ValueKey<String>('comment_${widget.mediaId}_$index'),
-                            borderRadius: BorderRadius.circular(14),
-                            onLongPress: () => _showCommentActions(index, text),
-                            child: Padding(
-                              padding: const EdgeInsets.all(8),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: <Widget>[
-                                  ClipOval(
-                                    child: Image.asset(
-                                      widget.controller.avatarAssetPath,
-                                      width: 34,
-                                      height: 34,
-                                      fit: BoxFit.cover,
-                                    ),
+                        child: Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: Text(
+                                headerText,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.tabular(
+                                  textTheme.titleMedium?.copyWith(
+                                    color: semantic.textPrimary,
                                   ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: <Widget>[
-                                        Text(
-                                          l10n.feedLikesCommentUserMe,
-                                          style: TextStyle(
-                                            color: AppColors.reliveWhite
-                                                .withValues(alpha: 0.6),
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          text,
-                                          style: const TextStyle(
-                                            color: AppColors.reliveWhite,
-                                            fontSize: 14,
-                                            height: 1.35,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
+                                ),
                               ),
                             ),
-                          );
-                        },
+                          ],
+                        ),
                       ),
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                    child: Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: TextField(
-                            controller: _inputController,
-                            style: const TextStyle(color: AppColors.reliveWhite),
-                            textInputAction: TextInputAction.send,
-                            onSubmitted: (_) => _submitComment(),
-                            decoration: InputDecoration(
-                              hintText: l10n.feedLikesCommentPlaceholder,
-                              hintStyle: TextStyle(
-                                color: AppColors.reliveWhite
-                                    .withValues(alpha: 0.45),
-                              ),
-                              filled: true,
-                              fillColor: AppColors.reliveGray800,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 10,
-                              ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(22),
-                                borderSide: BorderSide.none,
-                              ),
+                      const Divider(height: 1),
+                      if (comments.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.lg,
+                            vertical: AppSpacing.xxl,
+                          ),
+                          child: Text(
+                            l10n.feedLikesCommentPlaceholder,
+                            textAlign: TextAlign.center,
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: semantic.textSecondary,
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        FilledButton(
-                          onPressed: _submitComment,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.relivePrimary,
-                            foregroundColor: AppColors.reliveWhite,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(22),
+                        )
+                      else
+                        Flexible(
+                          child: ListView.separated(
+                            shrinkWrap: true,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.md,
+                              vertical: AppSpacing.sm,
                             ),
+                            itemCount: comments.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: AppSpacing.xs),
+                            itemBuilder: (context, index) {
+                              final text = comments[index];
+                              return InkWell(
+                                key: ValueKey<String>(
+                                  'comment_${widget.mediaId}_$index',
+                                ),
+                                borderRadius: AppRadius.smAll,
+                                onLongPress: () =>
+                                    _showCommentActions(index, text),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(AppSpacing.xs),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: <Widget>[
+                                      ClipOval(
+                                        child: Image.asset(
+                                          widget.controller.avatarAssetPath,
+                                          width: 34,
+                                          height: 34,
+                                          fit: BoxFit.cover,
+                                        ),
+                                      ),
+                                      const SizedBox(width: AppSpacing.sm),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: <Widget>[
+                                            Text(
+                                              l10n.feedLikesCommentUserMe,
+                                              style: textTheme.labelMedium
+                                                  ?.copyWith(
+                                                color: semantic.textSecondary,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              text,
+                                              style: textTheme.bodyMedium
+                                                  ?.copyWith(
+                                                color: semantic.textPrimary,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      IconButton(
+                                        onPressed: () =>
+                                            _showCommentActions(index, text),
+                                        icon: Icon(
+                                          Icons.more_horiz_rounded,
+                                          color: semantic.textSecondary,
+                                        ),
+                                        tooltip: l10n.feedLikesDeleteComment,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
                           ),
-                          child: Text(l10n.feedLikesSend),
                         ),
-                      ],
-                    ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.md,
+                          AppSpacing.xs,
+                          AppSpacing.md,
+                          AppSpacing.md,
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: TextField(
+                                controller: _inputController,
+                                style: textTheme.bodyMedium?.copyWith(
+                                  color: semantic.textPrimary,
+                                ),
+                                textInputAction: TextInputAction.send,
+                                onSubmitted: (_) => _submitComment(),
+                                decoration: InputDecoration(
+                                  hintText: l10n.feedLikesCommentPlaceholder,
+                                  hintStyle: textTheme.bodyMedium?.copyWith(
+                                    color: semantic.textSecondary,
+                                  ),
+                                  filled: true,
+                                  fillColor: semantic.surfaceMuted,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.md,
+                                    vertical: 10,
+                                  ),
+                                  border: OutlineInputBorder(
+                                    borderRadius:
+                                        BorderRadius.circular(AppRadius.pill),
+                                    borderSide: BorderSide.none,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            FilledButton(
+                              onPressed: _submitComment,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: semantic.accent,
+                                foregroundColor: semantic.onAccent,
+                                shape: const StadiumBorder(),
+                              ),
+                              child: Text(l10n.feedLikesSend),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),

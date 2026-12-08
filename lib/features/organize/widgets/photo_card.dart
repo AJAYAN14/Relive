@@ -7,7 +7,8 @@ import '../../../core/common/context_extensions.dart';
 import '../../../core/common/media_format_extensions.dart';
 import '../../../core/model/media_item.dart';
 import '../../../core/model/relive_result.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_design_tokens.dart';
+import '../../../core/theme/app_typography.dart';
 import '../../../core/ui/relive_bounce_tap.dart';
 import '../../../core/ui/relive_thumbnail.dart';
 import '../../../core/ui/relive_video_player.dart';
@@ -106,22 +107,27 @@ class _PhotoCardState extends State<PhotoCard> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
     final item = _exifItem ?? widget.item;
     final shouldPlayMotion = widget.isTopCard && !widget.isExpanded;
+    final switchDuration = AppMotion.resolveDuration(context, AppMotion.medium);
+    final iconSwitchDuration =
+        AppMotion.resolveDuration(context, AppMotion.fast);
 
     final staticThumbnail = ReliveThumbnail(
       cacheKey: 'organize_card_${item.id}',
       cacheWidth: 1080,
       cacheHeight: 1680,
       fit: item.isVideo ? BoxFit.cover : BoxFit.contain,
-      placeholderColor: AppColors.reliveGray100,
+      placeholderColor: semantic.surfaceMuted,
       loader: _loadCardThumbnail,
     );
 
     return ClipRRect(
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: AppRadius.mdAll,
       child: ColoredBox(
-        color: AppColors.reliveGray100,
+        color: semantic.surfaceMuted,
         child: Stack(
           fit: StackFit.expand,
           children: <Widget>[
@@ -139,10 +145,18 @@ class _PhotoCardState extends State<PhotoCard> {
               else ...<Widget>[
                 staticThumbnail,
                 Center(
-                  child: Icon(
-                    Icons.play_circle_outline_rounded,
-                    size: 48,
-                    color: AppColors.reliveBlack.withValues(alpha: 0.5),
+                  child: Container(
+                    width: 56,
+                    height: 56,
+                    decoration: BoxDecoration(
+                      color: semantic.scrim,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.play_arrow_rounded,
+                      size: 36,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
               ],
@@ -163,24 +177,23 @@ class _PhotoCardState extends State<PhotoCard> {
               staticThumbnail,
 
             if (item.isLivePhoto && !widget.isExpanded)
-              Positioned(
-                top: 16,
-                left: widget.showActions ? 58 : 16,
+              PositionedDirectional(
+                top: AppSpacing.md,
+                start: widget.showActions ? 62 : AppSpacing.md,
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
+                    horizontal: AppSpacing.xs,
+                    vertical: AppSpacing.xxs,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.reliveWhite.withValues(alpha: 0.85),
-                    borderRadius: BorderRadius.circular(4),
+                    color: semantic.scrim,
+                    borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
                     l10n.organizeLiveBadge,
-                    style: const TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.reliveBlack,
+                    style: textTheme.labelMedium?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
@@ -190,42 +203,51 @@ class _PhotoCardState extends State<PhotoCard> {
                 !widget.isExpanded &&
                 shouldPlayMotion &&
                 (item.isVideo || item.isLivePhoto))
-              Positioned(
-                top: 16,
-                right: 16,
+              PositionedDirectional(
+                top: AppSpacing.sm,
+                end: AppSpacing.sm,
                 child: Semantics(
                   label: l10n.organizeActionMute,
                   button: true,
+                  toggled: _isMuted,
                   child: ReliveBounceTap(
                     hapticsEnabled: widget.controller.isHapticsEnabled,
+                    focusBorderRadius:
+                        const BorderRadius.all(Radius.circular(AppRadius.pill)),
                     onTap: () {
                       setState(() {
                         _isMuted = !_isMuted;
                       });
                     },
-                    child: Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: AppColors.reliveBlack.withValues(alpha: 0.25),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: AppColors.reliveWhite.withValues(alpha: 0.2),
-                        ),
-                      ),
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 180),
-                        transitionBuilder: (child, anim) => ScaleTransition(
-                          scale: anim,
-                          child: child,
-                        ),
-                        child: Icon(
-                          _isMuted
-                              ? Icons.volume_off_outlined
-                              : Icons.volume_up_outlined,
-                          key: ValueKey<bool>(_isMuted),
-                          color: AppColors.reliveWhite,
-                          size: 20,
+                    child: SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: Center(
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: semantic.scrim,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.22),
+                            ),
+                          ),
+                          child: AnimatedSwitcher(
+                            duration: iconSwitchDuration,
+                            transitionBuilder: (child, anim) => ScaleTransition(
+                              scale: anim,
+                              child: child,
+                            ),
+                            child: Icon(
+                              _isMuted
+                                  ? Icons.volume_off_outlined
+                                  : Icons.volume_up_outlined,
+                              key: ValueKey<bool>(_isMuted),
+                              color: Colors.white,
+                              size: 18,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -234,32 +256,40 @@ class _PhotoCardState extends State<PhotoCard> {
               ),
 
             if (widget.showActions && !widget.isExpanded)
-              Positioned(
-                top: 16,
-                left: 16,
+              PositionedDirectional(
+                top: AppSpacing.sm,
+                start: AppSpacing.sm,
                 child: Semantics(
                   label: l10n.organizeActionInfo,
                   button: true,
                   child: ReliveBounceTap(
                     hapticsEnabled: widget.controller.isHapticsEnabled,
+                    focusBorderRadius:
+                        const BorderRadius.all(Radius.circular(AppRadius.pill)),
                     onTap: () {
                       _loadExifIfNeeded();
                       widget.onToggleExpand?.call();
                     },
-                    child: Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: AppColors.reliveBlack.withValues(alpha: 0.25),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: AppColors.reliveWhite.withValues(alpha: 0.2),
+                    child: SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: Center(
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: semantic.scrim,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.22),
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.info_outline_rounded,
+                            color: Colors.white,
+                            size: 18,
+                          ),
                         ),
-                      ),
-                      child: const Icon(
-                        Icons.info_outline_rounded,
-                        color: AppColors.reliveWhite,
-                        size: 18,
                       ),
                     ),
                   ),
@@ -267,19 +297,24 @@ class _PhotoCardState extends State<PhotoCard> {
               ),
 
             AnimatedSwitcher(
-              duration: const Duration(milliseconds: 220),
-              transitionBuilder: (child, animation) => SlideTransition(
-                position: Tween<Offset>(
-                  begin: const Offset(0, 1),
-                  end: Offset.zero,
-                ).animate(
-                  CurvedAnimation(
-                    parent: animation,
-                    curve: Curves.easeOutCubic,
+              duration: switchDuration,
+              transitionBuilder: (child, animation) {
+                if (switchDuration == Duration.zero) {
+                  return child;
+                }
+                return SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0, 1),
+                    end: Offset.zero,
+                  ).animate(
+                    CurvedAnimation(
+                      parent: animation,
+                      curve: AppMotion.standardCurve,
+                    ),
                   ),
-                ),
-                child: FadeTransition(opacity: animation, child: child),
-              ),
+                  child: FadeTransition(opacity: animation, child: child),
+                );
+              },
               child: widget.isExpanded
                   ? _ExifDetailOverlay(
                       key: ValueKey<String>('exif_${item.id}'),
@@ -308,7 +343,10 @@ class _ExifDetailOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final dateText = DateFormat('yyyy.MM.dd').format(
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+    final localeName = Localizations.localeOf(context).toLanguageTag();
+    final dateText = DateFormat.yMMMd(localeName).format(
       DateTime.fromMillisecondsSinceEpoch(item.dateAdded * 1000),
     );
 
@@ -316,152 +354,183 @@ class _ExifDetailOverlay extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: () {},
       child: ColoredBox(
-        color: AppColors.reliveWhite.withValues(alpha: 0.96),
-        child: Stack(
+        color: semantic.surfaceElevated.withValues(alpha: 0.97),
+        child: Column(
           children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 44),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  Text(
-                    dateText,
-                    style: TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 13,
-                      color: AppColors.reliveBlack.withValues(alpha: 0.45),
-                      letterSpacing: 2,
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.xl,
+                      AppSpacing.xl,
+                      AppSpacing.xl,
+                      AppSpacing.sm,
                     ),
-                  ),
-                  const SizedBox(height: 18),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 260),
-                    child: Text(
-                      item.displayName,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: 'serif',
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.reliveBlack,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight - AppSpacing.xl,
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          Text(
+                            dateText,
+                            style: AppTypography.tabular(
+                              textTheme.bodySmall?.copyWith(
+                                color: semantic.textSecondary,
+                                letterSpacing: 1,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          Tooltip(
+                            message: item.displayName,
+                            child: Text(
+                              item.displayName,
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.titleMedium?.copyWith(
+                                color: semantic.textPrimary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xxs),
+                          Text(
+                            l10n.organizeExifFilename,
+                            style: textTheme.labelMedium?.copyWith(
+                              color: semantic.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xl),
+                          Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: _ExifItemBox(
+                                  icon: Icons.image_outlined,
+                                  value: item.resolution.isNotEmpty
+                                      ? item.resolution
+                                      : '--',
+                                  label: l10n.organizeExifResolution,
+                                ),
+                              ),
+                              Expanded(
+                                child: _ExifItemBox(
+                                  icon: Icons.save_outlined,
+                                  value: item.size.toFormattedFileSize(),
+                                  label: l10n.organizeExifSize,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: _ExifItemBox(
+                                  icon: Icons.photo_camera_outlined,
+                                  value: item.camera.isNotEmpty
+                                      ? item.camera
+                                      : '--',
+                                  label: l10n.organizeExifCamera,
+                                ),
+                              ),
+                              Expanded(
+                                child: _ExifItemBox(
+                                  icon: Icons.location_on_outlined,
+                                  value: item.location.isNotEmpty
+                                      ? item.location
+                                      : l10n.organizeExifUnknownLocation,
+                                  label: l10n.organizeExifLocation,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: _ExifItemBox(
+                                  icon: Icons.iso_outlined,
+                                  value: item.iso.isNotEmpty ? item.iso : '--',
+                                  label: l10n.organizeExifIso,
+                                ),
+                              ),
+                              Expanded(
+                                child: _ExifItemBox(
+                                  icon: Icons.timer_outlined,
+                                  value: item.shutter.isNotEmpty
+                                      ? item.shutter
+                                      : '--',
+                                  label: l10n.organizeExifShutter,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: _ExifItemBox(
+                                  icon: Icons.camera_outlined,
+                                  value: item.focalLength.isNotEmpty
+                                      ? item.focalLength
+                                      : '--',
+                                  label: l10n.organizeExifFocal,
+                                ),
+                              ),
+                              Expanded(
+                                child: _ExifItemBox(
+                                  icon: Icons.camera_alt_outlined,
+                                  value: item.aperture.isNotEmpty
+                                      ? item.aperture
+                                      : '--',
+                                  label: l10n.organizeExifAperture,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    l10n.organizeExifFilename,
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: AppColors.reliveBlack.withValues(alpha: 0.4),
-                      letterSpacing: 1,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: _ExifItemBox(
-                          icon: Icons.image_outlined,
-                          value: item.resolution.isNotEmpty
-                              ? item.resolution
-                              : '--',
-                          label: l10n.organizeExifResolution,
-                        ),
-                      ),
-                      Expanded(
-                        child: _ExifItemBox(
-                          icon: Icons.save_outlined,
-                          value: item.size.toFormattedFileSize(),
-                          label: l10n.organizeExifSize,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: _ExifItemBox(
-                          icon: Icons.photo_camera_outlined,
-                          value: item.camera.isNotEmpty ? item.camera : '--',
-                          label: l10n.organizeExifCamera,
-                        ),
-                      ),
-                      Expanded(
-                        child: _ExifItemBox(
-                          icon: Icons.location_on_outlined,
-                          value: item.location.isNotEmpty
-                              ? item.location
-                              : l10n.organizeExifUnknownLocation,
-                          label: l10n.organizeExifLocation,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: _ExifItemBox(
-                          icon: Icons.iso_outlined,
-                          value: item.iso.isNotEmpty ? item.iso : '--',
-                          label: l10n.organizeExifIso,
-                        ),
-                      ),
-                      Expanded(
-                        child: _ExifItemBox(
-                          icon: Icons.timer_outlined,
-                          value: item.shutter.isNotEmpty ? item.shutter : '--',
-                          label: l10n.organizeExifShutter,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: _ExifItemBox(
-                          icon: Icons.camera_outlined,
-                          value: item.focalLength.isNotEmpty
-                              ? item.focalLength
-                              : '--',
-                          label: l10n.organizeExifFocal,
-                        ),
-                      ),
-                      Expanded(
-                        child: _ExifItemBox(
-                          icon: Icons.camera_alt_outlined,
-                          value:
-                              item.aperture.isNotEmpty ? item.aperture : '--',
-                          label: l10n.organizeExifAperture,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                  );
+                },
               ),
             ),
-            Positioned(
-              bottom: 20,
-              right: 20,
-              child: Semantics(
-                label: l10n.organizeActionClose,
-                button: true,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                0,
+                AppSpacing.md,
+                AppSpacing.md,
+              ),
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
                 child: ReliveBounceTap(
+                  semanticsButton: true,
+                  semanticsLabel: l10n.organizeActionClose,
+                  focusBorderRadius:
+                      const BorderRadius.all(Radius.circular(AppRadius.pill)),
                   onTap: onClose,
-                  child: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: AppColors.reliveBlack.withValues(alpha: 0.05),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.close_rounded,
-                      color: AppColors.reliveBlack.withValues(alpha: 0.6),
+                  child: SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: Center(
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: semantic.surfaceMuted,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: semantic.borderSubtle),
+                        ),
+                        child: Icon(
+                          Icons.close_rounded,
+                          size: 20,
+                          color: semantic.textPrimary,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -487,34 +556,38 @@ class _ExifItemBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Icon(
-          icon,
-          size: 22,
-          color: AppColors.reliveBlack.withValues(alpha: 0.75),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            fontFamily: 'serif',
-            fontSize: 13,
-            color: AppColors.reliveBlack,
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+    return Tooltip(
+      message: value,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(icon, size: 20, color: semantic.textSecondary),
+          const SizedBox(height: AppSpacing.xxs),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: AppTypography.tabular(
+              textTheme.bodySmall?.copyWith(
+                color: semantic.textPrimary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
-        ),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 10,
-            color: AppColors.reliveBlack.withValues(alpha: 0.4),
-            letterSpacing: 1,
+          const SizedBox(height: 2),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.labelMedium?.copyWith(
+              color: semantic.textSecondary,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

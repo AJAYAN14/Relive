@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
-/// 从 0 平滑翻滚至目标数值的动态数字文本组件，支持节流触觉反馈。
+import '../theme/app_design_tokens.dart';
+import '../theme/app_typography.dart';
+
+/// 从 0 平滑翻滚至目标数值的动态数字文本组件，默认启用等宽数字并支持减弱动态效果。
 class ReliveRollingText extends StatefulWidget {
   /// 创建一个动态数字文本组件。
   const ReliveRollingText({
@@ -10,7 +12,7 @@ class ReliveRollingText extends StatefulWidget {
     this.format,
     this.style,
     this.color,
-    this.duration = const Duration(milliseconds: 1500),
+    this.duration = const Duration(milliseconds: 900),
     this.shouldAnimate = true,
     this.stopAnimation = false,
     this.enableHaptics = true,
@@ -52,7 +54,7 @@ class _ReliveRollingTextState extends State<ReliveRollingText>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late Animation<double> _valueAnimation;
-  int _lastHapticMs = 0;
+  bool _hasInitialized = false;
 
   @override
   void initState() {
@@ -62,8 +64,15 @@ class _ReliveRollingTextState extends State<ReliveRollingText>
       duration: _resolveDuration(widget.targetValue),
     );
     _configureAnimation();
-    _controller.addListener(_onTick);
-    _startIfNeeded();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_hasInitialized) {
+      _hasInitialized = true;
+      _startIfNeeded();
+    }
   }
 
   @override
@@ -84,7 +93,7 @@ class _ReliveRollingTextState extends State<ReliveRollingText>
   Duration _resolveDuration(num target) {
     final targetFloat = target.toDouble();
     if (targetFloat < 50) {
-      final ms = (targetFloat * 20).toInt().clamp(300, 1000);
+      final ms = (targetFloat * 18).toInt().clamp(240, 750);
       return Duration(milliseconds: ms);
     }
     return widget.duration;
@@ -96,45 +105,32 @@ class _ReliveRollingTextState extends State<ReliveRollingText>
       begin: widget.shouldAnimate ? 0.0 : targetFloat,
       end: targetFloat,
     ).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.fastOutSlowIn),
+      CurvedAnimation(parent: _controller, curve: AppMotion.standardCurve),
     );
   }
 
   void _startIfNeeded() {
-    if (!widget.shouldAnimate || widget.stopAnimation) {
+    if (!widget.shouldAnimate ||
+        widget.stopAnimation ||
+        AppMotion.isReduced(context)) {
       _controller.value = 1.0;
       return;
     }
     _controller.forward(from: 0.0);
   }
 
-  void _onTick() {
-    final shouldVibrate = _controller.isAnimating &&
-        !widget.stopAnimation &&
-        widget.enableHaptics &&
-        widget.hapticsEnabled;
-    if (!shouldVibrate) {
-      return;
-    }
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
-    if (nowMs - _lastHapticMs >= 60) {
-      _lastHapticMs = nowMs;
-      HapticFeedback.selectionClick();
-    }
-  }
-
   @override
   void dispose() {
-    _controller.removeListener(_onTick);
     _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final effectiveStyle = widget.color != null
-        ? (widget.style ?? const TextStyle()).copyWith(color: widget.color)
-        : widget.style;
+    final inherited = DefaultTextStyle.of(context).style;
+    final merged = AppTypography.tabular(inherited.merge(widget.style));
+    final effectiveStyle =
+        widget.color != null ? merged.copyWith(color: widget.color) : merged;
 
     return AnimatedBuilder(
       animation: _controller,

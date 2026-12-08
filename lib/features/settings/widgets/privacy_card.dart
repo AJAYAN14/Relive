@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/theme/app_colors.dart';
+import '../../../core/common/context_extensions.dart';
+import '../../../core/theme/app_design_tokens.dart';
+import '../../../core/ui/relive_bounce_tap.dart';
 
-/// 隐私说明彩色大卡片组件。
+/// 隐私说明与数据本地化声明卡片组件。
 class PrivacyCard extends StatelessWidget {
   /// 创建一个隐私说明卡片。
   const PrivacyCard({
@@ -24,10 +26,10 @@ class PrivacyCard extends StatelessWidget {
   /// 标题左侧图标。
   final IconData icon;
 
-  /// 卡片背景色。
+  /// 图标徽章柔和背景色。
   final Color backgroundColor;
 
-  /// 图标颜色。
+  /// 图标前景色。
   final Color iconColor;
 
   /// 可选点击回调。
@@ -35,39 +37,56 @@ class PrivacyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+
     final cardContent = Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(24),
+        color: semantic.surface,
+        borderRadius: AppRadius.mdAll,
+        border: Border.all(color: semantic.borderSubtle, width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             children: <Widget>[
-              Icon(icon, size: 28, color: iconColor),
-              const SizedBox(width: 12),
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: backgroundColor,
+                  borderRadius: AppRadius.smAll,
+                ),
+                alignment: Alignment.center,
+                child: Icon(icon, size: 22, color: iconColor),
+              ),
+              const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
                   title,
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.reliveBlack.withValues(alpha: 0.8),
+                  style: textTheme.titleMedium?.copyWith(
+                    color: semantic.textPrimary,
                   ),
                 ),
               ),
+              if (onTap != null) ...<Widget>[
+                const SizedBox(width: AppSpacing.xs),
+                Icon(
+                  Icons.open_in_new,
+                  size: 18,
+                  color: semantic.textSecondary,
+                ),
+              ],
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.sm),
           Text(
             content,
-            style: TextStyle(
-              fontSize: 14,
-              height: 22 / 14,
-              color: AppColors.reliveBlack.withValues(alpha: 0.7),
+            style: textTheme.bodyMedium?.copyWith(
+              color: semantic.textSecondary,
             ),
           ),
         ],
@@ -78,15 +97,12 @@ class PrivacyCard extends StatelessWidget {
       return cardContent;
     }
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(24),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          child: cardContent,
-        ),
-      ),
+    return ReliveBounceTap(
+      semanticsButton: true,
+      semanticsLabel: title,
+      focusBorderRadius: AppRadius.mdAll,
+      onTap: onTap,
+      child: cardContent,
     );
   }
 }
