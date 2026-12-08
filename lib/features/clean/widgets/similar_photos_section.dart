@@ -49,7 +49,7 @@ class SimilarPhotosSection extends StatefulWidget {
 }
 
 class _SimilarPhotosSectionState extends State<SimilarPhotosSection> {
-  int? _keptId;
+  final Set<int> _keptIds = <int>{};
 
   @override
   void didUpdateWidget(covariant SimilarPhotosSection oldWidget) {
@@ -57,8 +57,16 @@ class _SimilarPhotosSectionState extends State<SimilarPhotosSection> {
     final oldId = oldWidget.similarGroups.firstOrNull?.id;
     final newId = widget.similarGroups.firstOrNull?.id;
     if (oldId != newId) {
-      _keptId = null;
+      _keptIds.clear();
     }
+  }
+
+  void _toggleKeep(int photoId) {
+    setState(() {
+      if (!_keptIds.add(photoId)) {
+        _keptIds.remove(photoId);
+      }
+    });
   }
 
   void _openPreview(BuildContext context, MediaItem item) {
@@ -112,7 +120,11 @@ class _SimilarPhotosSectionState extends State<SimilarPhotosSection> {
       );
     }
 
-    final pair = currentGroup.photos.take(2).toList(growable: false);
+    final groupPhotos = currentGroup.photos;
+    final deleteCount = groupPhotos
+        .where((item) => !_keptIds.contains(item.id))
+        .length;
+    final keptCount = groupPhotos.length - deleteCount;
 
     return ColoredBox(
       color: semantic.canvas,
@@ -181,50 +193,102 @@ class _SimilarPhotosSectionState extends State<SimilarPhotosSection> {
             ],
             const SizedBox(height: AppSpacing.md),
             Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final maxPairWidth =
-                      constraints.maxWidth.clamp(0.0, 620.0);
-                  final cardMaxHeight =
-                      constraints.maxHeight.clamp(220.0, 520.0);
-                  return Center(
-                    child: SizedBox(
-                      width: maxPairWidth,
-                      height: cardMaxHeight,
-                      child: Row(
-                        children: <Widget>[
-                          for (var i = 0; i < pair.length; i++) ...<Widget>[
-                            if (i > 0) const SizedBox(width: AppSpacing.sm),
-                            Expanded(
-                              child: _ComparePhotoCard(
-                                key: ValueKey<int>(pair[i].id),
-                                isSelected: _keptId == pair[i].id,
-                                dateAddedSeconds: pair[i].dateAdded,
-                                fileSizeBytes: pair[i].size,
-                                cacheKey: 'clean_sim_${pair[i].id}',
-                                loader: () => widget.controller.loadThumbnail(
-                                  pair[i],
-                                  width: 640,
-                                  height: 960,
-                                ),
-                                onTap: () {
-                                  setState(() {
-                                    _keptId = _keptId == pair[i].id
-                                        ? null
-                                        : pair[i].id;
-                                  });
-                                },
-                                onPreviewTap: () =>
-                                    _openPreview(context, pair[i]),
-                              ),
+              child: groupPhotos.length <= 2
+                  ? LayoutBuilder(
+                      builder: (context, constraints) {
+                        final maxPairWidth =
+                            constraints.maxWidth.clamp(0.0, 620.0);
+                        final cardMaxHeight =
+                            constraints.maxHeight.clamp(220.0, 520.0);
+                        return Center(
+                          child: SizedBox(
+                            width: maxPairWidth,
+                            height: cardMaxHeight,
+                            child: Row(
+                              children: <Widget>[
+                                for (var i = 0;
+                                    i < groupPhotos.length;
+                                    i++) ...<Widget>[
+                                  if (i > 0) const SizedBox(width: AppSpacing.sm),
+                                  Expanded(
+                                    child: _ComparePhotoCard(
+                                      key: ValueKey<int>(groupPhotos[i].id),
+                                      isSelected:
+                                          _keptIds.contains(groupPhotos[i].id),
+                                      dateAddedSeconds:
+                                          groupPhotos[i].dateAdded,
+                                      fileSizeBytes: groupPhotos[i].size,
+                                      resolutionText:
+                                          groupPhotos[i].width > 0 &&
+                                                  groupPhotos[i].height > 0
+                                              ? '${groupPhotos[i].width}×${groupPhotos[i].height}'
+                                              : null,
+                                      cacheKey:
+                                          'clean_sim_${groupPhotos[i].id}',
+                                      loader: () =>
+                                          widget.controller.loadThumbnail(
+                                        groupPhotos[i],
+                                        width: 640,
+                                        height: 960,
+                                      ),
+                                      onTap: () =>
+                                          _toggleKeep(groupPhotos[i].id),
+                                      onPreviewTap: () => _openPreview(
+                                        context,
+                                        groupPhotos[i],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
-                          ],
-                        ],
-                      ),
+                          ),
+                        );
+                      },
+                    )
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final columns =
+                            ReliveLayoutMetrics.adaptiveGridColumns(
+                          constraints.maxWidth,
+                          minTileWidth: 148,
+                          minColumns: 2,
+                          maxColumns: 3,
+                        );
+                        return GridView.builder(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: columns,
+                            mainAxisSpacing: AppSpacing.sm,
+                            crossAxisSpacing: AppSpacing.sm,
+                            childAspectRatio: 0.68,
+                          ),
+                          itemCount: groupPhotos.length,
+                          itemBuilder: (context, index) {
+                            final photo = groupPhotos[index];
+                            return _ComparePhotoCard(
+                              key: ValueKey<int>(photo.id),
+                              isSelected: _keptIds.contains(photo.id),
+                              dateAddedSeconds: photo.dateAdded,
+                              fileSizeBytes: photo.size,
+                              resolutionText:
+                                  photo.width > 0 && photo.height > 0
+                                      ? '${photo.width}×${photo.height}'
+                                      : null,
+                              cacheKey: 'clean_sim_${photo.id}',
+                              loader: () => widget.controller.loadThumbnail(
+                                photo,
+                                width: 480,
+                                height: 720,
+                              ),
+                              onTap: () => _toggleKeep(photo.id),
+                              onPreviewTap: () => _openPreview(context, photo),
+                            );
+                          },
+                        );
+                      },
                     ),
-                  );
-                },
-              ),
             ),
             const SizedBox(height: AppSpacing.md),
             ConstrainedBox(
@@ -236,10 +300,10 @@ class _SimilarPhotosSectionState extends State<SimilarPhotosSection> {
                     isPrimary: true,
                     expandWidth: true,
                     height: 52,
-                    enabled: _keptId != null,
+                    enabled: keptCount > 0,
                     onTap: () {
-                      final unkept = pair
-                          .where((item) => item.id != _keptId)
+                      final unkept = groupPhotos
+                          .where((item) => !_keptIds.contains(item.id))
                           .map((item) => item.id)
                           .toSet();
                       widget.controller.onSimilarDecision(
@@ -247,7 +311,11 @@ class _SimilarPhotosSectionState extends State<SimilarPhotosSection> {
                         currentGroup,
                       );
                     },
-                    child: Text(l10n.cleanKeepSelected),
+                    child: Text(
+                      keptCount > 0 && deleteCount > 0
+                          ? l10n.cleanSimilarKeepCount(keptCount, deleteCount)
+                          : l10n.cleanKeepSelected,
+                    ),
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   Row(
@@ -276,7 +344,8 @@ class _SimilarPhotosSectionState extends State<SimilarPhotosSection> {
                           foregroundColor: semantic.onDangerSoft,
                           borderColor: semantic.danger.withValues(alpha: 0.25),
                           onTap: () {
-                            final allIds = pair.map((item) => item.id).toSet();
+                            final allIds =
+                                groupPhotos.map((item) => item.id).toSet();
                             widget.controller.onSimilarDecision(
                               allIds,
                               currentGroup,
@@ -324,11 +393,13 @@ class _ComparePhotoCard extends StatelessWidget {
     required this.loader,
     required this.onTap,
     required this.onPreviewTap,
+    this.resolutionText,
   });
 
   final bool isSelected;
   final int dateAddedSeconds;
   final int fileSizeBytes;
+  final String? resolutionText;
   final String cacheKey;
   final Future<Uint8List?> Function() loader;
   final VoidCallback onTap;
@@ -436,7 +507,9 @@ class _ComparePhotoCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    fileSizeBytes.toFormattedFileSize(),
+                    resolutionText == null
+                        ? fileSizeBytes.toFormattedFileSize()
+                        : '${fileSizeBytes.toFormattedFileSize()} · $resolutionText',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.tabular(

@@ -260,6 +260,7 @@ void main() {
 
     int? cleanTabOpened;
     int? compressTabOpened;
+    bool likesOpened = false;
 
     await tester.pumpWidget(
       MaterialApp(
@@ -269,7 +270,7 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         home: OrganizeScreen(
           controller: controller,
-          onOpenLikes: () {},
+          onOpenLikes: () => likesOpened = true,
           onOpenClean: (tab) => cleanTabOpened = tab,
           onOpenCompress: (tab) => compressTabOpened = tab,
         ),
@@ -287,7 +288,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(controller.state.activeOverlay, equals(OrganizeOverlay.none));
 
-    await tester.tap(find.byIcon(Icons.auto_awesome_outlined));
+    await tester.tap(find.byIcon(Icons.favorite_rounded).first);
+    await tester.pump();
+    expect(likesOpened, isTrue);
+
+    controller.openOverlay(OrganizeOverlay.deepOrganize);
     await tester.pumpAndSettle();
     expect(find.text('Deep Organize'), findsOneWidget);
 
@@ -295,7 +300,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(cleanTabOpened, equals(1));
 
-    await tester.tap(find.byIcon(Icons.auto_awesome_outlined));
+    controller.openOverlay(OrganizeOverlay.deepOrganize);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Video Compression'));
     await tester.pumpAndSettle();
@@ -598,12 +603,12 @@ void main() {
     expect(navOpacityDuring.opacity, equals(0.0));
     expect(navIgnoreDuring.ignoring, isTrue);
     expect(find.text('Remove (2)'), findsOneWidget);
-    expect(find.text('Delete (2)'), findsOneWidget);
+    expect(find.textContaining('Delete 2 ('), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey<int>(2)));
     await tester.pump();
     expect(find.text('Remove (1)'), findsOneWidget);
-    expect(find.text('Delete (1)'), findsOneWidget);
+    expect(find.textContaining('Delete 1 ('), findsOneWidget);
 
     await tester.tap(find.text('Remove (1)'));
     await tester.pumpAndSettle();

@@ -11,8 +11,10 @@ import '../features/compress/model/compress_models.dart';
 import '../features/feed/feed_controller.dart';
 import '../features/feed/feed_screen.dart';
 import '../features/feed/likes_screen.dart';
+import '../features/organize/model/organize_models.dart';
 import '../features/organize/organize_controller.dart';
 import '../features/organize/organize_screen.dart';
+import '../features/organize/widgets/deep_organize_modal.dart';
 import '../features/settings/language_screen.dart';
 import '../features/settings/open_source_licenses_screen.dart';
 import '../features/settings/privacy_screen.dart';
@@ -35,6 +37,9 @@ abstract final class AppRoutes {
 
   /// 滑卡整理主标签路由。
   static const String organize = '/organize';
+
+  /// 清理与压缩工具中心主标签路由。
+  static const String tools = '/tools';
 
   /// 实况与视频流回顾主标签路由。
   static const String feed = '/feed';
@@ -111,7 +116,13 @@ GoRouter createAppRouter({
           return WelcomeScreen(
             controller: settingsController,
             permissionsService: dependencies.permissions,
-            onFinish: () => context.go(AppRoutes.organize),
+            onFinish: () {
+              if (context.canPop()) {
+                context.pop();
+              } else {
+                context.go(AppRoutes.organize);
+              }
+            },
           );
         },
       ),
@@ -161,6 +172,50 @@ GoRouter createAppRouter({
           StatefulShellBranch(
             routes: <RouteBase>[
               GoRoute(
+                path: AppRoutes.tools,
+                builder: (context, state) {
+                  if (organizeController == null) {
+                    return _TabPlaceholderScreen(
+                      titleBuilder: (ctx) => ctx.l10n.navTools,
+                    );
+                  }
+                  return ListenableBuilder(
+                    listenable: organizeController,
+                    builder: (context, _) {
+                      final orgState = organizeController.state;
+                      return DeepOrganizeModal(
+                        isTabPage: true,
+                        isScanning: orgState.isScanning,
+                        scanProgress: orgState.scanProgress,
+                        lowQualityCount: orgState.lowQualityCount,
+                        similarCount: orgState.similarCount,
+                        totalCount: orgState.allMedia.length,
+                        hapticsEnabled: organizeController.isHapticsEnabled,
+                        pendingTrashCount: orgState.pendingTrashIds.length,
+                        onOpenTrash: () {
+                          organizeController
+                              .openOverlay(OrganizeOverlay.deleteReview);
+                          context.go(AppRoutes.organize);
+                        },
+                        onBack: () => context.go(AppRoutes.organize),
+                        onStartScan: organizeController.triggerDeepScan,
+                        onOpenSimilar: () => context.push('${AppRoutes.clean}?tab=0'),
+                        onOpenLowQuality: () =>
+                            context.push('${AppRoutes.clean}?tab=1'),
+                        onOpenImageCompress: () =>
+                            context.push('${AppRoutes.compress}?tab=0'),
+                        onOpenVideoCompress: () =>
+                            context.push('${AppRoutes.compress}?tab=1'),
+                      );
+                    },
+                  );
+                },
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
                 path: AppRoutes.feed,
                 builder: (context, state) {
                   if (feedController == null) {
@@ -175,6 +230,13 @@ GoRouter createAppRouter({
                         controller: feedController,
                         isActiveTab: isFeedActive,
                         onOpenLikes: () => context.push(AppRoutes.likes),
+                        onOpenTrash: organizeController == null
+                            ? null
+                            : () {
+                                organizeController
+                                    .openOverlay(OrganizeOverlay.deleteReview);
+                                context.go(AppRoutes.organize);
+                              },
                       );
                     },
                   );
@@ -192,7 +254,15 @@ GoRouter createAppRouter({
                       titleBuilder: (ctx) => ctx.l10n.navStats,
                     );
                   }
-                  return StatsScreen(controller: statsController);
+                  return StatsScreen(
+                    controller: statsController,
+                    onOrganizeMonth: organizeController == null
+                        ? null
+                        : (monthKey) {
+                            organizeController.applyMonthFilter(monthKey);
+                            context.go(AppRoutes.organize);
+                          },
+                  );
                 },
               ),
             ],
@@ -212,6 +282,7 @@ GoRouter createAppRouter({
                     onLanguageTap: () => context.push(AppRoutes.language),
                     onPrivacyTap: () => context.push(AppRoutes.privacy),
                     onOpenSourceTap: () => context.push(AppRoutes.licenses),
+                    onReplayOnboardingTap: () => context.push(AppRoutes.welcome),
                   );
                 },
               ),

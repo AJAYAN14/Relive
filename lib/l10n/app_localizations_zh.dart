@@ -935,4 +935,64 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get statsBack => '返回';
+
+  @override
+  String get navTools => '清理';
+
+  @override
+  String get organizeActionShare => '分享';
+
+  @override
+  String get organizeSelectAll => '全选';
+
+  @override
+  String get organizeDeselectAll => '取消全选';
+
+  @override
+  String organizeDeleteCountWithSize(int count, String size) {
+    return '删除 $count 项 ($size)';
+  }
+
+  @override
+  String organizeReleaseSpaceSummary(String size) {
+    return '已选预计释放 $size';
+  }
+
+  @override
+  String get likesViewGrid => '网格视图';
+
+  @override
+  String get likesViewImmersive => '沉浸视图';
+
+  @override
+  String cleanSimilarKeepCount(int kept, int delete) {
+    return '保留 $kept 张，删除 $delete 张';
+  }
+
+  @override
+  String get compressSortByDate => '按时间';
+
+  @override
+  String get compressSortBySize => '按体积';
+
+  @override
+  String get statsOrganizeProgressTitle => '整理战绩';
+
+  @override
+  String get statsOrganizedCount => '已整理';
+
+  @override
+  String get statsTrashedCount => '已清理';
+
+  @override
+  String get statsSavedSpace => '已释放空间';
+
+  @override
+  String get statsOrganizeThisMonth => '整理该月';
+
+  @override
+  String get settingsDataGroupTitle => '数据与队列';
+
+  @override
+  String get settingsReplayOnboarding => '重看新手引导';
 }

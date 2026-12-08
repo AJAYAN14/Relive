@@ -8,6 +8,12 @@ enum CompressTab {
   video,
 }
 
+/// 压缩候选列表排序方式。
+enum CompressSortMode {
+  byDate,
+  bySize,
+}
+
 /// 图片压缩画质预设档位。
 @immutable
 class ImageQualityOption {
@@ -161,6 +167,7 @@ class CompressState {
     this.imageRemovedIds = const <int>{},
     this.visiblePhotos = const <MediaItem>[],
     this.imageMonthGroups = const <ImageMonthGroup>[],
+    this.imageSortMode = CompressSortMode.byDate,
     this.videoSelectedIds = const <int>{},
     this.videoThresholdMb = 50,
     this.videoBitrateKey = 'balanced',
@@ -171,6 +178,7 @@ class CompressState {
     this.videoResultSummary,
     this.videoRemovedIds = const <int>{},
     this.visibleVideos = const <VisibleVideoEntry>[],
+    this.videoSortMode = CompressSortMode.byDate,
     this.isDeleting = false,
   });
 
@@ -210,6 +218,9 @@ class CompressState {
   /// 按月份倒序聚合的图片分组列表。
   final List<ImageMonthGroup> imageMonthGroups;
 
+  /// 图片压缩列表排序方式。
+  final CompressSortMode imageSortMode;
+
   /// 已勾选待压缩的视频 ID 集合。
   final Set<int> videoSelectedIds;
 
@@ -240,6 +251,9 @@ class CompressState {
   /// 当前符合阈值与码率收益条件的视频列表。
   final List<VisibleVideoEntry> visibleVideos;
 
+  /// 视频压缩列表排序方式。
+  final CompressSortMode videoSortMode;
+
   /// 是否正在执行系统废纸篓删除确认请求。
   final bool isDeleting;
 
@@ -259,6 +273,7 @@ class CompressState {
     Set<int>? imageRemovedIds,
     List<MediaItem>? visiblePhotos,
     List<ImageMonthGroup>? imageMonthGroups,
+    CompressSortMode? imageSortMode,
     Set<int>? videoSelectedIds,
     int? videoThresholdMb,
     String? videoBitrateKey,
@@ -271,6 +286,7 @@ class CompressState {
     bool clearVideoSummary = false,
     Set<int>? videoRemovedIds,
     List<VisibleVideoEntry>? visibleVideos,
+    CompressSortMode? videoSortMode,
     bool? isDeleting,
   }) {
     return CompressState(
@@ -289,6 +305,7 @@ class CompressState {
       imageRemovedIds: imageRemovedIds ?? this.imageRemovedIds,
       visiblePhotos: visiblePhotos ?? this.visiblePhotos,
       imageMonthGroups: imageMonthGroups ?? this.imageMonthGroups,
+      imageSortMode: imageSortMode ?? this.imageSortMode,
       videoSelectedIds: videoSelectedIds ?? this.videoSelectedIds,
       videoThresholdMb: videoThresholdMb ?? this.videoThresholdMb,
       videoBitrateKey: videoBitrateKey ?? this.videoBitrateKey,
@@ -302,6 +319,7 @@ class CompressState {
           : (videoResultSummary ?? this.videoResultSummary),
       videoRemovedIds: videoRemovedIds ?? this.videoRemovedIds,
       visibleVideos: visibleVideos ?? this.visibleVideos,
+      videoSortMode: videoSortMode ?? this.videoSortMode,
       isDeleting: isDeleting ?? this.isDeleting,
     );
   }

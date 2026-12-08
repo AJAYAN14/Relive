@@ -263,6 +263,46 @@ class _PhotoCardState extends State<PhotoCard> {
             if (widget.showActions && !widget.isExpanded)
               PositionedDirectional(
                 top: AppSpacing.sm,
+                end: (shouldPlayMotion && (item.isVideo || item.isLivePhoto))
+                    ? AppSpacing.sm + 44
+                    : AppSpacing.sm,
+                child: Semantics(
+                  label: l10n.organizeActionShare,
+                  button: true,
+                  child: ReliveBounceTap(
+                    hapticsEnabled: widget.controller.isHapticsEnabled,
+                    focusBorderRadius:
+                        const BorderRadius.all(Radius.circular(AppRadius.pill)),
+                    onTap: () => widget.controller.shareMedia(item),
+                    child: SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: Center(
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: semantic.scrim,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.22),
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.share_outlined,
+                            color: Colors.white,
+                            size: 18,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+            if (widget.showActions && !widget.isExpanded)
+              PositionedDirectional(
+                top: AppSpacing.sm,
                 start: AppSpacing.sm,
                 child: Semantics(
                   label: l10n.organizeActionInfo,

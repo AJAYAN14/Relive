@@ -8,6 +8,7 @@ import '../../../core/common/context_extensions.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/ui/relive_bounce_tap.dart';
 import '../model/stats_models.dart';
 
 /// 拍摄活跃度贡献热力图组件（支持年度 53 周网格与月度日历网格，点击支持选中放大与再次取消）。
@@ -20,6 +21,7 @@ class StatsContributionHeatmap extends StatefulWidget {
     required this.heatmapData,
     super.key,
     this.isHapticsEnabled = true,
+    this.onOrganizeMonth,
   });
 
   /// 当前统计周期。
@@ -36,6 +38,9 @@ class StatsContributionHeatmap extends StatefulWidget {
 
   /// 是否允许轻量触觉反馈。
   final bool isHapticsEnabled;
+
+  /// 点击选中日期后触发整理对应月份回调（格式 `yyyy-MM`）。
+  final ValueChanged<String>? onOrganizeMonth;
 
   @override
   State<StatsContributionHeatmap> createState() =>
@@ -202,26 +207,65 @@ class _StatsContributionHeatmapState extends State<StatsContributionHeatmap> {
               AnimatedSwitcher(
                 duration: animDuration,
                 child: _selectedDateKey != null
-                    ? Container(
+                    ? Row(
                         key: ValueKey<String>(_selectedDateKey!),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.sm,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: semantic.accentSoft,
-                          borderRadius: const BorderRadius.all(
-                            Radius.circular(AppRadius.pill),
-                          ),
-                        ),
-                        child: Text(
-                          '$_selectedDateKey · $_selectedCount',
-                          style: AppTypography.tabular(
-                            textTheme.labelMedium?.copyWith(
-                              color: semantic.onAccentSoft,
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.sm,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: semantic.accentSoft,
+                              borderRadius: const BorderRadius.all(
+                                Radius.circular(AppRadius.pill),
+                              ),
+                            ),
+                            child: Text(
+                              '$_selectedDateKey · $_selectedCount',
+                              style: AppTypography.tabular(
+                                textTheme.labelMedium?.copyWith(
+                                  color: semantic.onAccentSoft,
+                                ),
+                              ),
                             ),
                           ),
-                        ),
+                          if (widget.onOrganizeMonth != null &&
+                              _selectedDateKey!.length >= 7) ...<Widget>[
+                            const SizedBox(width: AppSpacing.xs),
+                            ReliveBounceTap(
+                              hapticsEnabled: widget.isHapticsEnabled,
+                              semanticsButton: true,
+                              semanticsLabel: l10n.statsOrganizeThisMonth,
+                              focusBorderRadius: const BorderRadius.all(
+                                Radius.circular(AppRadius.pill),
+                              ),
+                              onTap: () => widget.onOrganizeMonth!(
+                                _selectedDateKey!.substring(0, 7),
+                              ),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.sm,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: semantic.accent,
+                                  borderRadius: const BorderRadius.all(
+                                    Radius.circular(AppRadius.pill),
+                                  ),
+                                ),
+                                child: Text(
+                                  l10n.statsOrganizeThisMonth,
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: semantic.onAccent,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       )
                     : const SizedBox.shrink(),
               ),

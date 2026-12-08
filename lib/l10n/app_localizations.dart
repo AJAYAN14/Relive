@@ -1843,6 +1843,114 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Back'**
   String get statsBack;
+
+  /// No description provided for @navTools.
+  ///
+  /// In en, this message translates to:
+  /// **'Clean'**
+  String get navTools;
+
+  /// No description provided for @organizeActionShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get organizeActionShare;
+
+  /// No description provided for @organizeSelectAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Select All'**
+  String get organizeSelectAll;
+
+  /// No description provided for @organizeDeselectAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Deselect All'**
+  String get organizeDeselectAll;
+
+  /// No description provided for @organizeDeleteCountWithSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete {count} ({size})'**
+  String organizeDeleteCountWithSize(int count, String size);
+
+  /// No description provided for @organizeReleaseSpaceSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected {size} to free up'**
+  String organizeReleaseSpaceSummary(String size);
+
+  /// No description provided for @likesViewGrid.
+  ///
+  /// In en, this message translates to:
+  /// **'Grid View'**
+  String get likesViewGrid;
+
+  /// No description provided for @likesViewImmersive.
+  ///
+  /// In en, this message translates to:
+  /// **'Immersive View'**
+  String get likesViewImmersive;
+
+  /// No description provided for @cleanSimilarKeepCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep {kept}, delete {delete}'**
+  String cleanSimilarKeepCount(int kept, int delete);
+
+  /// No description provided for @compressSortByDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Latest'**
+  String get compressSortByDate;
+
+  /// No description provided for @compressSortBySize.
+  ///
+  /// In en, this message translates to:
+  /// **'Largest'**
+  String get compressSortBySize;
+
+  /// No description provided for @statsOrganizeProgressTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Organize Achievements'**
+  String get statsOrganizeProgressTitle;
+
+  /// No description provided for @statsOrganizedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Organized'**
+  String get statsOrganizedCount;
+
+  /// No description provided for @statsTrashedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Cleaned'**
+  String get statsTrashedCount;
+
+  /// No description provided for @statsSavedSpace.
+  ///
+  /// In en, this message translates to:
+  /// **'Space Freed'**
+  String get statsSavedSpace;
+
+  /// No description provided for @statsOrganizeThisMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Organize this month'**
+  String get statsOrganizeThisMonth;
+
+  /// No description provided for @settingsDataGroupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Data & Queue'**
+  String get settingsDataGroupTitle;
+
+  /// No description provided for @settingsReplayOnboarding.
+  ///
+  /// In en, this message translates to:
+  /// **'View Quick Guide'**
+  String get settingsReplayOnboarding;
 }
 
 class _AppLocalizationsDelegate

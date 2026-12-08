@@ -38,6 +38,11 @@ class AppShellScreen extends StatelessWidget {
         label: l10n.navOrganize,
       ),
       (
+        icon: Icons.cleaning_services_outlined,
+        activeIcon: Icons.cleaning_services_rounded,
+        label: l10n.navTools,
+      ),
+      (
         icon: Icons.motion_photos_on_outlined,
         activeIcon: Icons.motion_photos_on_rounded,
         label: l10n.navLiveFeed,
@@ -56,7 +61,7 @@ class AppShellScreen extends StatelessWidget {
 
     final isDarkCanvas =
         Theme.of(context).brightness == Brightness.dark ||
-            navigationShell.currentIndex == 1;
+            navigationShell.currentIndex == 2;
     final overlayStyle = (isDarkCanvas
             ? SystemUiOverlayStyle.light
             : SystemUiOverlayStyle.dark)
@@ -102,8 +107,8 @@ class AppShellScreen extends StatelessWidget {
   }) {
     final animDuration = AppMotion.resolveDuration(context, AppMotion.fast);
     return Positioned(
-      left: AppSpacing.lg,
-      right: AppSpacing.lg,
+      left: AppSpacing.md,
+      right: AppSpacing.md,
       bottom: AppSpacing.xs + bottomPadding,
       child: IgnorePointer(
         ignoring: isHidden,
@@ -210,7 +215,7 @@ class _FloatingBottomBar extends StatelessWidget {
                           duration: animDuration,
                           curve: AppMotion.standardCurve,
                           padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.md,
+                            horizontal: AppSpacing.sm,
                             vertical: AppSpacing.xxs,
                           ),
                           decoration: BoxDecoration(

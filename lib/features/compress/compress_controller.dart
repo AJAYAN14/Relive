@@ -133,6 +133,24 @@ class CompressController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 切换图片压缩列表排序方式。
+  void setImageSortMode(CompressSortMode mode) {
+    if (_isDisposed || _state.imageSortMode == mode) {
+      return;
+    }
+    _state = _state.copyWith(imageSortMode: mode);
+    _rebuildDerivedLists();
+  }
+
+  /// 切换视频压缩列表排序方式。
+  void setVideoSortMode(CompressSortMode mode) {
+    if (_isDisposed || _state.videoSortMode == mode) {
+      return;
+    }
+    _state = _state.copyWith(videoSortMode: mode);
+    _rebuildDerivedLists();
+  }
+
   /// 读取缩略图字节数据。
   Future<Uint8List?> loadThumbnail(
     MediaItem item, {
@@ -748,7 +766,13 @@ class CompressController extends ChangeNotifier {
               item.size >= minImageBytes &&
               !_state.imageRemovedIds.contains(item.id),
         )
-        .toList(growable: false);
+        .toList();
+    if (_state.imageSortMode == CompressSortMode.bySize) {
+      visiblePhotos.sort((a, b) {
+        final sizeCmp = b.size.compareTo(a.size);
+        return sizeCmp != 0 ? sizeCmp : b.dateAdded.compareTo(a.dateAdded);
+      });
+    }
 
     final groupedMap = <String, List<MediaItem>>{};
     for (final photo in visiblePhotos) {
@@ -798,6 +822,12 @@ class CompressController extends ChangeNotifier {
         })
         .toList()
       ..sort((a, b) {
+        if (_state.videoSortMode == CompressSortMode.bySize) {
+          final sizeCmp = b.size.compareTo(a.size);
+          if (sizeCmp != 0) {
+            return sizeCmp;
+          }
+        }
         final dateCmp = b.dateAdded.compareTo(a.dateAdded);
         return dateCmp != 0 ? dateCmp : b.id.compareTo(a.id);
       });

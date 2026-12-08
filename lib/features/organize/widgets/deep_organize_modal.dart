@@ -23,6 +23,9 @@ class DeepOrganizeModal extends StatelessWidget {
     required this.onOpenImageCompress,
     super.key,
     this.hapticsEnabled = true,
+    this.isTabPage = false,
+    this.pendingTrashCount = 0,
+    this.onOpenTrash,
   });
 
   /// 当前是否正在执行端侧分析扫描。
@@ -61,6 +64,15 @@ class DeepOrganizeModal extends StatelessWidget {
   /// 是否允许触觉反馈。
   final bool hapticsEnabled;
 
+  /// 是否作为一级底部导航页展示。
+  final bool isTabPage;
+
+  /// 全局待删废纸篓计数。
+  final int pendingTrashCount;
+
+  /// 打开待删废纸篓审查回调。
+  final VoidCallback? onOpenTrash;
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -68,6 +80,9 @@ class DeepOrganizeModal extends StatelessWidget {
     final textTheme = context.textTheme;
     final estimatedMinutes = ((totalCount / 1500).ceil()).clamp(1, 30);
     final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final bottomPadding = isTabPage
+        ? ReliveLayoutMetrics.bottomNavClearance(context)
+        : AppSpacing.xxl + bottomInset;
     final hasAnyResult =
         scanProgress > 0 || lowQualityCount > 0 || similarCount > 0;
     final displayProgress =
@@ -114,28 +129,91 @@ class DeepOrganizeModal extends StatelessWidget {
       ),
     ];
 
-    return Material(
-      color: semantic.canvas,
-      child: Column(
-        children: <Widget>[
+    final content = Column(
+      children: <Widget>[
+        if (!isTabPage)
           RelivePageHeader(
             title: l10n.organizeDeepTitle,
             backTooltip: l10n.organizeBack,
             onBack: onBack,
           ),
-          Expanded(
-            child: ListView(
-              padding: EdgeInsets.only(
-                top: AppSpacing.xs,
-                bottom: AppSpacing.xxl + bottomInset,
-              ),
-              children: <Widget>[
-                ReliveResponsiveContainer(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.lg,
-                  ),
-                  child: Column(
-                    children: <Widget>[
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.only(
+              top: isTabPage ? AppSpacing.md : AppSpacing.xs,
+              bottom: bottomPadding,
+            ),
+            children: <Widget>[
+              ReliveResponsiveContainer(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.lg,
+                ),
+                child: Column(
+                  children: <Widget>[
+                    if (isTabPage) ...<Widget>[
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              l10n.organizeDeepTitle,
+                              style: textTheme.displaySmall?.copyWith(
+                                color: semantic.textPrimary,
+                                letterSpacing: -0.6,
+                              ),
+                            ),
+                          ),
+                          if (pendingTrashCount > 0 && onOpenTrash != null)
+                            ReliveBounceTap(
+                              hapticsEnabled: hapticsEnabled,
+                              semanticsButton: true,
+                              semanticsLabel:
+                                  '${l10n.organizeViewTrash}: $pendingTrashCount',
+                              focusBorderRadius: const BorderRadius.all(
+                                Radius.circular(AppRadius.pill),
+                              ),
+                              onTap: onOpenTrash!,
+                              child: Container(
+                                constraints: const BoxConstraints(minHeight: 40),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.sm,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: semantic.dangerSoft,
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.pill),
+                                  border: Border.all(
+                                    color:
+                                        semantic.danger.withValues(alpha: 0.35),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    Icon(
+                                      Icons.delete_outline_rounded,
+                                      size: 16,
+                                      color: semantic.onDangerSoft,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      '$pendingTrashCount',
+                                      style: AppTypography.tabular(
+                                        textTheme.labelMedium?.copyWith(
+                                          color: semantic.onDangerSoft,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                    ],
                       Container(
                         padding: const EdgeInsets.all(AppSpacing.lg),
                         decoration: BoxDecoration(
@@ -264,7 +342,21 @@ class DeepOrganizeModal extends StatelessWidget {
             ),
           ),
         ],
-      ),
+      );
+
+    if (isTabPage) {
+      return Scaffold(
+        backgroundColor: semantic.canvas,
+        body: SafeArea(
+          bottom: false,
+          child: content,
+        ),
+      );
+    }
+
+    return Material(
+      color: semantic.canvas,
+      child: content,
     );
   }
 }

@@ -7,11 +7,112 @@ import '../../../core/common/media_format_extensions.dart';
 import '../../../core/model/media_item.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/ui/relive_bounce_tap.dart';
 import '../../../core/ui/relive_button.dart';
 import '../../../core/ui/relive_confetti.dart';
 import '../../../core/ui/relive_responsive_scaffold.dart';
 import '../../../core/ui/relive_thumbnail.dart';
 import '../model/compress_models.dart';
+
+/// 压缩列表排序方式切换栏（按时间 / 按体积）。
+class CompressionSortRow extends StatelessWidget {
+  /// 创建一个排序切换栏。
+  const CompressionSortRow({
+    required this.sortMode,
+    required this.itemCount,
+    required this.enabled,
+    required this.onSelected,
+    super.key,
+    this.isHapticsEnabled = true,
+  });
+
+  /// 当前排序模式。
+  final CompressSortMode sortMode;
+
+  /// 当前列表条目总数。
+  final int itemCount;
+
+  /// 是否允许切换排序。
+  final bool enabled;
+
+  /// 排序变更回调。
+  final ValueChanged<CompressSortMode> onSelected;
+
+  /// 是否允许触觉反馈。
+  final bool isHapticsEnabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+    final options = <(CompressSortMode, String)>[
+      (CompressSortMode.byDate, l10n.compressSortByDate),
+      (CompressSortMode.bySize, l10n.compressSortBySize),
+    ];
+
+    return Row(
+      children: <Widget>[
+        Text(
+          '$itemCount',
+          style: AppTypography.tabular(
+            textTheme.titleSmall?.copyWith(
+              color: semantic.textSecondary,
+            ),
+          ),
+        ),
+        const Spacer(),
+        Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: semantic.surface,
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            border: Border.all(color: semantic.borderSubtle),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: options.map((entry) {
+              final isSelected = sortMode == entry.$1;
+              return ReliveBounceTap(
+                enabled: enabled,
+                hapticsEnabled: isHapticsEnabled,
+                semanticsButton: true,
+                semanticsSelected: isSelected,
+                semanticsLabel: entry.$2,
+                focusBorderRadius: const BorderRadius.all(
+                  Radius.circular(AppRadius.pill),
+                ),
+                onTap: () => onSelected(entry.$1),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? semantic.accent
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                  ),
+                  child: Text(
+                    entry.$2,
+                    style: textTheme.labelMedium?.copyWith(
+                      color: isSelected
+                          ? semantic.onAccent
+                          : semantic.textSecondary,
+                      fontWeight:
+                          isSelected ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                ),
+              );
+            }).toList(growable: false),
+          ),
+        ),
+      ],
+    );
+  }
+}
 
 /// 压缩清晰度提示卡片。
 class CompressionWarningCard extends StatelessWidget {

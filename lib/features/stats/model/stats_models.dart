@@ -121,6 +121,9 @@ class StatsState {
     this.stats = const ShootingStatsData(),
     this.isLoading = false,
     this.isHapticsEnabled = true,
+    this.organizedCount = 0,
+    this.trashedCount = 0,
+    this.savedBytes = 0,
   });
 
   /// 当前统计周期（按年或按月）。
@@ -147,6 +150,15 @@ class StatsState {
   /// 全局触觉反馈开关状态。
   final bool isHapticsEnabled;
 
+  /// 累计已整理媒体总数。
+  final int organizedCount;
+
+  /// 累计已移入待删或清理的媒体总数。
+  final int trashedCount;
+
+  /// 累计已释放存储空间（字节）。
+  final int savedBytes;
+
   /// 返回修改部分字段后的新状态实例。
   StatsState copyWith({
     StatsPeriod? period,
@@ -157,6 +169,9 @@ class StatsState {
     ShootingStatsData? stats,
     bool? isLoading,
     bool? isHapticsEnabled,
+    int? organizedCount,
+    int? trashedCount,
+    int? savedBytes,
   }) {
     return StatsState(
       period: period ?? this.period,
@@ -167,6 +182,9 @@ class StatsState {
       stats: stats ?? this.stats,
       isLoading: isLoading ?? this.isLoading,
       isHapticsEnabled: isHapticsEnabled ?? this.isHapticsEnabled,
+      organizedCount: organizedCount ?? this.organizedCount,
+      trashedCount: trashedCount ?? this.trashedCount,
+      savedBytes: savedBytes ?? this.savedBytes,
     );
   }
 }

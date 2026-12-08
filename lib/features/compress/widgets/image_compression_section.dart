@@ -213,6 +213,17 @@ class _ImageCompressionSectionState extends State<ImageCompressionSection> {
                                           widget.controller.setImageThresholdMb,
                                     ),
                                   ],
+                                  if (state.visiblePhotos.isNotEmpty) ...<Widget>[
+                                    const SizedBox(height: AppSpacing.sm),
+                                    CompressionSortRow(
+                                      sortMode: state.imageSortMode,
+                                      itemCount: state.visiblePhotos.length,
+                                      enabled: !isLocked,
+                                      isHapticsEnabled: widget.isHapticsEnabled,
+                                      onSelected:
+                                          widget.controller.setImageSortMode,
+                                    ),
+                                  ],
                                 ],
                               ),
                             ),
@@ -250,6 +261,47 @@ class _ImageCompressionSectionState extends State<ImageCompressionSection> {
                                       ),
                                     ],
                                   ),
+                                ),
+                              ),
+                            )
+                          else if (state.imageSortMode ==
+                              CompressSortMode.bySize)
+                            SliverPadding(
+                              padding: EdgeInsets.fromLTRB(
+                                horizontalInset,
+                                AppSpacing.xs,
+                                horizontalInset,
+                                AppSpacing.sm,
+                              ),
+                              sliver: SliverGrid(
+                                gridDelegate:
+                                    SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: gridColumns,
+                                  mainAxisSpacing: AppSpacing.xs,
+                                  crossAxisSpacing: AppSpacing.xs,
+                                ),
+                                delegate: SliverChildBuilderDelegate(
+                                  (context, index) {
+                                    final item = state.visiblePhotos[index];
+                                    final isSelected = state.imageSelectedIds
+                                        .contains(item.id);
+                                    return _ImageGridItem(
+                                      key: ValueKey<int>(item.id),
+                                      hitBoxKey: _keyFor(item.id),
+                                      item: item,
+                                      isSelected: isSelected,
+                                      enabled: !isLocked,
+                                      loader: () => widget.controller
+                                          .loadThumbnail(
+                                        item,
+                                        width: 240,
+                                        height: 240,
+                                      ),
+                                      onTap: () => widget.controller
+                                          .toggleImageSelection(item.id),
+                                    );
+                                  },
+                                  childCount: state.visiblePhotos.length,
                                 ),
                               ),
                             )

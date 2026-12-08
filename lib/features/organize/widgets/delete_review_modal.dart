@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../../core/common/context_extensions.dart';
+import '../../../core/common/media_format_extensions.dart';
 import '../../../core/model/media_item.dart';
 import '../../../core/model/relive_result.dart';
 import '../../../core/theme/app_design_tokens.dart';
@@ -89,6 +90,18 @@ class DeleteReviewModalState extends State<DeleteReviewModal> {
     };
   }
 
+  void _toggleSelectAll() {
+    setState(() {
+      if (_selectedIds.length == widget.trashItems.length) {
+        _selectedIds.clear();
+      } else {
+        _selectedIds
+          ..clear()
+          ..addAll(widget.trashItems.map((e) => e.id));
+      }
+    });
+  }
+
   Future<void> _removeSelectedFromTrash() async {
     if (_isBusy || _selectedIds.isEmpty) {
       return;
@@ -166,6 +179,12 @@ class DeleteReviewModalState extends State<DeleteReviewModal> {
     final semantic = context.semanticColors;
     final textTheme = context.textTheme;
     final haptics = widget.controller.isHapticsEnabled;
+    final selectedBytes = widget.trashItems
+        .where((item) => _selectedIds.contains(item.id))
+        .fold<int>(0, (sum, item) => sum + item.size);
+    final selectedSizeText = selectedBytes.toFormattedFileSize();
+    final isAllSelected = widget.trashItems.isNotEmpty &&
+        _selectedIds.length == widget.trashItems.length;
 
     return Material(
       color: semantic.canvas,
@@ -197,14 +216,33 @@ class DeleteReviewModalState extends State<DeleteReviewModal> {
                             ),
                             const SizedBox(height: AppSpacing.xxs),
                             Text(
-                              l10n.organizeDeleteReviewSubtitle,
+                              _selectedIds.isEmpty
+                                  ? l10n.organizeDeleteReviewSubtitle
+                                  : l10n.organizeReleaseSpaceSummary(
+                                      selectedSizeText,
+                                    ),
                               style: textTheme.bodySmall?.copyWith(
-                                color: semantic.textSecondary,
+                                color: _selectedIds.isEmpty
+                                    ? semantic.textSecondary
+                                    : semantic.accent,
+                                fontWeight: _selectedIds.isEmpty
+                                    ? FontWeight.w400
+                                    : FontWeight.w600,
                               ),
                             ),
                           ],
                         ),
                       ),
+                      if (widget.trashItems.isNotEmpty)
+                        TextButton(
+                          onPressed: _isBusy ? null : _toggleSelectAll,
+                          child: Text(
+                            isAllSelected
+                                ? l10n.organizeDeselectAll
+                                : l10n.organizeSelectAll,
+                            style: TextStyle(color: semantic.accent),
+                          ),
+                        ),
                       TextButton(
                         onPressed: widget.onDismiss,
                         child: Text(
@@ -335,9 +373,12 @@ class DeleteReviewModalState extends State<DeleteReviewModal> {
                                     ),
                                   )
                                 : Text(
-                                    l10n.organizeDeleteCount(
-                                      _selectedIds.length,
-                                    ),
+                                    _selectedIds.isEmpty
+                                        ? l10n.organizeDeleteCount(0)
+                                        : l10n.organizeDeleteCountWithSize(
+                                            _selectedIds.length,
+                                            selectedSizeText,
+                                          ),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),

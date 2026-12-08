@@ -104,6 +104,16 @@ class VideoCompressionSection extends StatelessWidget {
                           ),
                         ],
                         const SizedBox(height: AppSpacing.sm),
+                        if (videos.isNotEmpty) ...<Widget>[
+                          CompressionSortRow(
+                            sortMode: state.videoSortMode,
+                            itemCount: videos.length,
+                            enabled: !isLocked,
+                            isHapticsEnabled: isHapticsEnabled,
+                            onSelected: controller.setVideoSortMode,
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                        ],
                         if (videos.isEmpty)
                           Container(
                             padding: const EdgeInsets.all(AppSpacing.xl),

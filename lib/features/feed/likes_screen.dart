@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/common/context_extensions.dart';
 import '../../../core/model/media_item.dart';
+import '../../../core/model/relive_result.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/theme/app_typography.dart';
@@ -11,6 +12,7 @@ import '../../../core/ui/relive_back_button.dart';
 import '../../../core/ui/relive_bounce_tap.dart';
 import '../../../core/ui/relive_button.dart';
 import '../../../core/ui/relive_responsive_scaffold.dart';
+import '../../../core/ui/relive_thumbnail.dart';
 import 'feed_controller.dart';
 import 'widgets/danmaku_overlay.dart';
 import 'widgets/feed_media_stage.dart';
@@ -38,7 +40,33 @@ class LikesScreen extends StatefulWidget {
 class _LikesScreenState extends State<LikesScreen> {
   final PageController _pageController = PageController();
   int _currentPage = 0;
+  bool _isGridView = false;
   final Map<int, MediaItem> _hydratedItems = <int, MediaItem>{};
+
+  Future<Uint8List?> _loadGridThumb(MediaItem item) async {
+    final result = await widget.controller.fileOperationService.loadThumbnail(
+      item: item,
+      width: 320,
+      height: 320,
+    );
+    return switch (result) {
+      ReliveSuccess<Uint8List?>(:final value) => value,
+      ReliveFailure<Uint8List?>() => null,
+    };
+  }
+
+  void _openItemFromGrid(int index) {
+    setState(() {
+      _currentPage = index;
+      _isGridView = false;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_pageController.hasClients) {
+        _pageController.jumpToPage(index);
+      }
+      _hydrateCurrentItem();
+    });
+  }
 
   @override
   void initState() {
@@ -264,6 +292,55 @@ class _LikesScreenState extends State<LikesScreen> {
                     ),
                   ),
                 )
+              else if (_isGridView)
+                Positioned.fill(
+                  child: SafeArea(
+                    bottom: true,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 64),
+                      child: ReliveResponsiveContainer(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                        ),
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final columns =
+                                ReliveLayoutMetrics.adaptiveGridColumns(
+                              constraints.maxWidth,
+                              minTileWidth: 108,
+                              minColumns: 3,
+                              maxColumns: 6,
+                            );
+                            return GridView.builder(
+                              padding: const EdgeInsets.only(
+                                top: AppSpacing.xs,
+                                bottom: AppSpacing.xl,
+                              ),
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: columns,
+                                mainAxisSpacing: AppSpacing.xs,
+                                crossAxisSpacing: AppSpacing.xs,
+                              ),
+                              itemCount: items.length,
+                              itemBuilder: (context, index) {
+                                final item = items[index];
+                                return _LikesGridTile(
+                                  key: ValueKey<int>(item.id),
+                                  item: item,
+                                  hapticsEnabled:
+                                      widget.controller.isHapticsEnabled,
+                                  loadThumb: () => _loadGridThumb(item),
+                                  onTap: () => _openItemFromGrid(index),
+                                );
+                              },
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                )
               else
                 PageView.builder(
                   controller: _pageController,
@@ -286,7 +363,7 @@ class _LikesScreenState extends State<LikesScreen> {
                     );
                   },
                 ),
-              if (currentItem != null)
+              if (currentItem != null && !_isGridView)
                 DanmakuOverlay(
                   mediaId: currentItem.id,
                   comments: currentComments,
@@ -375,9 +452,54 @@ class _LikesScreenState extends State<LikesScreen> {
                         ),
                       ),
                       const SizedBox(width: AppSpacing.xs),
-                      ReliveBounceTap(
-                        semanticsButton: true,
-                        semanticsSelected: state.isDanmakuEnabled,
+                      if (items.isNotEmpty) ...<Widget>[
+                        ReliveBounceTap(
+                          hapticsEnabled: widget.controller.isHapticsEnabled,
+                          semanticsButton: true,
+                          semanticsLabel: _isGridView
+                              ? l10n.likesViewImmersive
+                              : l10n.likesViewGrid,
+                          focusBorderRadius: const BorderRadius.all(
+                            Radius.circular(AppRadius.pill),
+                          ),
+                          onTap: () {
+                            setState(() {
+                              _isGridView = !_isGridView;
+                            });
+                            if (!_isGridView) {
+                              WidgetsBinding.instance
+                                  .addPostFrameCallback((_) {
+                                if (_pageController.hasClients) {
+                                  _pageController.jumpToPage(safePage);
+                                }
+                              });
+                            }
+                          },
+                          child: Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: semantic.scrim,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.22),
+                              ),
+                            ),
+                            child: Icon(
+                              _isGridView
+                                  ? Icons.view_carousel_rounded
+                                  : Icons.grid_view_rounded,
+                              color: Colors.white,
+                              size: 20,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                      ],
+                      if (!_isGridView) ...<Widget>[
+                        ReliveBounceTap(
+                          semanticsButton: true,
+                          semanticsSelected: state.isDanmakuEnabled,
                         semanticsLabel: l10n.feedLikesDanmaku,
                         focusBorderRadius: const BorderRadius.all(
                           Radius.circular(AppRadius.pill),
@@ -443,11 +565,12 @@ class _LikesScreenState extends State<LikesScreen> {
                           ),
                         ),
                       ),
+                      ],
                     ],
                   ),
                 ),
               ),
-              if (currentItem != null)
+              if (currentItem != null && !_isGridView)
                 Positioned(
                   left: 0,
                   right: 0,
@@ -640,6 +763,66 @@ class _LikesCircleButton extends StatelessWidget {
           ),
         ),
         child: Icon(icon, color: iconColor),
+      ),
+    );
+  }
+}
+
+class _LikesGridTile extends StatelessWidget {
+  const _LikesGridTile({
+    required this.item,
+    required this.hapticsEnabled,
+    required this.loadThumb,
+    required this.onTap,
+    super.key,
+  });
+
+  final MediaItem item;
+  final bool hapticsEnabled;
+  final Future<Uint8List?> Function() loadThumb;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final semantic = context.semanticColors;
+    return ReliveBounceTap(
+      hapticsEnabled: hapticsEnabled,
+      semanticsButton: true,
+      semanticsLabel: item.displayName,
+      focusBorderRadius: AppRadius.smAll,
+      onTap: onTap,
+      child: ClipRRect(
+        borderRadius: AppRadius.smAll,
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            ReliveThumbnail(
+              cacheKey: 'likes_grid_${item.id}',
+              cacheWidth: 320,
+              cacheHeight: 320,
+              loader: loadThumb,
+            ),
+            if (item.isVideo || item.isLivePhoto)
+              PositionedDirectional(
+                bottom: 6,
+                end: 6,
+                child: Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: semantic.scrim,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Icon(
+                    item.isVideo
+                        ? Icons.play_arrow_rounded
+                        : Icons.motion_photos_on_rounded,
+                    size: 14,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

@@ -473,5 +473,50 @@
   "statsHeatmapTitle": "Activity Heatmap",
   "statsHeatmapLess": "Less",
   "statsHeatmapMore": "More",
-  "statsBack": "Back"
+  "statsBack": "Back",
+  "navTools": "Clean",
+  "organizeActionShare": "Share",
+  "organizeSelectAll": "Select All",
+  "organizeDeselectAll": "Deselect All",
+  "organizeDeleteCountWithSize": "Delete {count} ({size})",
+  "@organizeDeleteCountWithSize": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "organizeReleaseSpaceSummary": "Selected {size} to free up",
+  "@organizeReleaseSpaceSummary": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "likesViewGrid": "Grid View",
+  "likesViewImmersive": "Immersive View",
+  "cleanSimilarKeepCount": "Keep {kept}, delete {delete}",
+  "@cleanSimilarKeepCount": {
+    "placeholders": {
+      "kept": {
+        "type": "int"
+      },
+      "delete": {
+        "type": "int"
+      }
+    }
+  },
+  "compressSortByDate": "Latest",
+  "compressSortBySize": "Largest",
+  "statsOrganizeProgressTitle": "Organize Achievements",
+  "statsOrganizedCount": "Organized",
+  "statsTrashedCount": "Cleaned",
+  "statsSavedSpace": "Space Freed",
+  "statsOrganizeThisMonth": "Organize this month",
+  "settingsDataGroupTitle": "Data & Queue",
+  "settingsReplayOnboarding": "View Quick Guide"
 }

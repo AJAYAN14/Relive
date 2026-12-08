@@ -23,6 +23,7 @@ class SettingsScreen extends StatefulWidget {
     required this.onLanguageTap,
     this.onPrivacyTap,
     this.onOpenSourceTap,
+    this.onReplayOnboardingTap,
   });
 
   /// 设置模块控制器。
@@ -36,6 +37,9 @@ class SettingsScreen extends StatefulWidget {
 
   /// 开源许可页面跳转回调。
   final VoidCallback? onOpenSourceTap;
+
+  /// 重新查看新手引导回调。
+  final VoidCallback? onReplayOnboardingTap;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -438,7 +442,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            _GroupHeader(label: l10n.settingsPrivacySec1Title),
+            _GroupHeader(label: l10n.settingsDataGroupTitle),
             const SizedBox(height: AppSpacing.xs),
             _ElevatedSurfaceCard(
               child: Column(
@@ -453,24 +457,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       _showReleaseConfirmDialog(state);
                     },
                   ),
-                  if (widget.onPrivacyTap != null) ...<Widget>[
+                  if (widget.onReplayOnboardingTap != null) ...<Widget>[
                     Divider(height: 1, color: semantic.borderSubtle),
                     _SettingsNavRow(
-                      icon: Icons.privacy_tip_outlined,
-                      badgeColor: semantic.infoSoft,
-                      iconColor: semantic.onInfoSoft,
-                      title: l10n.settingsPrivacyPolicy,
-                      onTap: widget.onPrivacyTap!,
-                    ),
-                  ],
-                  if (widget.onOpenSourceTap != null) ...<Widget>[
-                    Divider(height: 1, color: semantic.borderSubtle),
-                    _SettingsNavRow(
-                      icon: Icons.code_rounded,
-                      badgeColor: semantic.surfaceMuted,
-                      iconColor: semantic.textSecondary,
-                      title: l10n.settingsOpenSourceLicenses,
-                      onTap: widget.onOpenSourceTap!,
+                      icon: Icons.explore_outlined,
+                      badgeColor: semantic.accentSoft,
+                      iconColor: semantic.onAccentSoft,
+                      title: l10n.settingsReplayOnboarding,
+                      onTap: widget.onReplayOnboardingTap!,
                     ),
                   ],
                 ],
@@ -478,6 +472,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ],
         ),
+        if (widget.onPrivacyTap != null ||
+            widget.onOpenSourceTap != null) ...<Widget>[
+          const SizedBox(height: AppSpacing.xl),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              _GroupHeader(label: l10n.settingsPrivacySec1Title),
+              const SizedBox(height: AppSpacing.xs),
+              _ElevatedSurfaceCard(
+                child: Column(
+                  children: <Widget>[
+                    if (widget.onPrivacyTap != null)
+                      _SettingsNavRow(
+                        icon: Icons.privacy_tip_outlined,
+                        badgeColor: semantic.infoSoft,
+                        iconColor: semantic.onInfoSoft,
+                        title: l10n.settingsPrivacyPolicy,
+                        onTap: widget.onPrivacyTap!,
+                      ),
+                    if (widget.onPrivacyTap != null &&
+                        widget.onOpenSourceTap != null)
+                      Divider(height: 1, color: semantic.borderSubtle),
+                    if (widget.onOpenSourceTap != null)
+                      _SettingsNavRow(
+                        icon: Icons.code_rounded,
+                        badgeColor: semantic.surfaceMuted,
+                        iconColor: semantic.textSecondary,
+                        title: l10n.settingsOpenSourceLicenses,
+                        onTap: widget.onOpenSourceTap!,
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: AppSpacing.xl),
         Center(
           child: Text(

@@ -24,6 +24,7 @@ class FeedScreen extends StatefulWidget {
     required this.onOpenLikes,
     super.key,
     this.isActiveTab = true,
+    this.onOpenTrash,
   });
 
   /// 回顾控制器。
@@ -34,6 +35,9 @@ class FeedScreen extends StatefulWidget {
 
   /// 当前是否处于底部导航激活页签，非激活时暂停视频。
   final bool isActiveTab;
+
+  /// 点击待删废纸篓入口时的回调。
+  final VoidCallback? onOpenTrash;
 
   @override
   State<FeedScreen> createState() => _FeedScreenState();
@@ -152,6 +156,8 @@ class _FeedScreenState extends State<FeedScreen> {
         final items = state.feedItems;
         final safePage =
             items.isEmpty ? 0 : _currentPage.clamp(0, items.length - 1);
+        final pendingTrashCount =
+            widget.controller.preferences.pendingTrashIds.length;
 
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: SystemUiOverlayStyle.light.copyWith(
@@ -263,6 +269,57 @@ class _FeedScreenState extends State<FeedScreen> {
                         ),
                       ),
                       const SizedBox(width: AppSpacing.xs),
+                      if (pendingTrashCount > 0 && widget.onOpenTrash != null)
+                        Padding(
+                          padding:
+                              const EdgeInsetsDirectional.only(end: AppSpacing.xs),
+                          child: ReliveBounceTap(
+                            hapticsEnabled: widget.controller.isHapticsEnabled,
+                            semanticsButton: true,
+                            semanticsLabel:
+                                '${l10n.organizeViewTrash}: $pendingTrashCount',
+                            focusBorderRadius: const BorderRadius.all(
+                              Radius.circular(AppRadius.pill),
+                            ),
+                            onTap: widget.onOpenTrash!,
+                            child: Container(
+                              constraints: const BoxConstraints(minHeight: 44),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.sm,
+                                vertical: AppSpacing.xs,
+                              ),
+                              decoration: BoxDecoration(
+                                color: semantic.dangerSoft
+                                    .withValues(alpha: 0.92),
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.pill),
+                                border: Border.all(
+                                  color: semantic.danger.withValues(alpha: 0.4),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Icon(
+                                    Icons.delete_outline_rounded,
+                                    color: semantic.onDangerSoft,
+                                    size: 16,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '$pendingTrashCount',
+                                    style: AppTypography.tabular(
+                                      textTheme.labelLarge?.copyWith(
+                                        color: semantic.onDangerSoft,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
                       ReliveBounceTap(
                         hapticsEnabled: widget.controller.isHapticsEnabled,
                         semanticsButton: true,
@@ -307,6 +364,57 @@ class _FeedScreenState extends State<FeedScreen> {
                         ),
                       ),
                       const SizedBox(width: AppSpacing.xs),
+                      if (pendingTrashCount > 0 && widget.onOpenTrash != null)
+                        Padding(
+                          padding:
+                              const EdgeInsetsDirectional.only(end: AppSpacing.xs),
+                          child: ReliveBounceTap(
+                            hapticsEnabled: widget.controller.isHapticsEnabled,
+                            semanticsButton: true,
+                            semanticsLabel:
+                                '${l10n.organizeViewTrash}: $pendingTrashCount',
+                            focusBorderRadius: const BorderRadius.all(
+                              Radius.circular(AppRadius.pill),
+                            ),
+                            onTap: widget.onOpenTrash!,
+                            child: Container(
+                              constraints: const BoxConstraints(minHeight: 44),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.sm,
+                                vertical: AppSpacing.xs,
+                              ),
+                              decoration: BoxDecoration(
+                                color: semantic.dangerSoft
+                                    .withValues(alpha: 0.92),
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.pill),
+                                border: Border.all(
+                                  color: semantic.danger.withValues(alpha: 0.4),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Icon(
+                                    Icons.delete_outline_rounded,
+                                    color: semantic.onDangerSoft,
+                                    size: 16,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '$pendingTrashCount',
+                                    style: AppTypography.tabular(
+                                      textTheme.labelLarge?.copyWith(
+                                        color: semantic.onDangerSoft,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
                       ReliveBounceTap(
                         hapticsEnabled: widget.controller.isHapticsEnabled,
                         semanticsButton: true,

@@ -16,10 +16,14 @@ class StatsController extends ChangeNotifier {
     DateTime Function()? nowProvider,
   }) : _nowProvider = nowProvider ?? DateTime.now {
     final now = _nowProvider();
+    final initialAppStats = preferences.stats;
     _state = StatsState(
       targetYear: now.year,
       targetMonth: now.month,
       isHapticsEnabled: preferences.isHapticsEnabled,
+      organizedCount: initialAppStats.processed,
+      trashedCount: initialAppStats.trashed,
+      savedBytes: initialAppStats.savedSize,
     );
     mediaRepository.addListener(_onSourceChanged);
     preferences.addListener(_onSourceChanged);
@@ -130,8 +134,17 @@ class StatsController extends ChangeNotifier {
       return;
     }
     final nextHaptics = preferences.isHapticsEnabled;
-    if (nextHaptics != _state.isHapticsEnabled) {
-      _state = _state.copyWith(isHapticsEnabled: nextHaptics);
+    final appStats = preferences.stats;
+    if (nextHaptics != _state.isHapticsEnabled ||
+        appStats.processed != _state.organizedCount ||
+        appStats.trashed != _state.trashedCount ||
+        appStats.savedSize != _state.savedBytes) {
+      _state = _state.copyWith(
+        isHapticsEnabled: nextHaptics,
+        organizedCount: appStats.processed,
+        trashedCount: appStats.trashed,
+        savedBytes: appStats.savedSize,
+      );
       notifyListeners();
     }
     _recomputeStats();
@@ -165,11 +178,15 @@ class StatsController extends ChangeNotifier {
       return;
     }
 
+    final appStats = preferences.stats;
     _state = _state.copyWith(
       canGoNext: canGoNext,
       canGoPrev: true,
       stats: stats,
       isHapticsEnabled: preferences.isHapticsEnabled,
+      organizedCount: appStats.processed,
+      trashedCount: appStats.trashed,
+      savedBytes: appStats.savedSize,
     );
     notifyListeners();
   }

@@ -955,4 +955,64 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get statsBack => 'Back';
+
+  @override
+  String get navTools => 'Clean';
+
+  @override
+  String get organizeActionShare => 'Share';
+
+  @override
+  String get organizeSelectAll => 'Select All';
+
+  @override
+  String get organizeDeselectAll => 'Deselect All';
+
+  @override
+  String organizeDeleteCountWithSize(int count, String size) {
+    return 'Delete $count ($size)';
+  }
+
+  @override
+  String organizeReleaseSpaceSummary(String size) {
+    return 'Selected $size to free up';
+  }
+
+  @override
+  String get likesViewGrid => 'Grid View';
+
+  @override
+  String get likesViewImmersive => 'Immersive View';
+
+  @override
+  String cleanSimilarKeepCount(int kept, int delete) {
+    return 'Keep $kept, delete $delete';
+  }
+
+  @override
+  String get compressSortByDate => 'Latest';
+
+  @override
+  String get compressSortBySize => 'Largest';
+
+  @override
+  String get statsOrganizeProgressTitle => 'Organize Achievements';
+
+  @override
+  String get statsOrganizedCount => 'Organized';
+
+  @override
+  String get statsTrashedCount => 'Cleaned';
+
+  @override
+  String get statsSavedSpace => 'Space Freed';
+
+  @override
+  String get statsOrganizeThisMonth => 'Organize this month';
+
+  @override
+  String get settingsDataGroupTitle => 'Data & Queue';
+
+  @override
+  String get settingsReplayOnboarding => 'View Quick Guide';
 }

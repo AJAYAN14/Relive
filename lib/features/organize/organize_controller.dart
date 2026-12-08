@@ -332,6 +332,19 @@ class OrganizeController extends ChangeNotifier {
     loadNewBatch(incrementToken: true);
   }
 
+  /// 调起系统原生分享当前媒体。
+  Future<void> shareMedia(MediaItem item) {
+    return fileOperationService.shareMedia(item);
+  }
+
+  /// 对当前队列首张卡片触发指定方向的整理动作。
+  Future<void> triggerSwipeAction(SwipeDirection direction) async {
+    if (_isDisposed || _state.queue.isEmpty) {
+      return;
+    }
+    await handleSwipe(_state.queue.first, direction);
+  }
+
   /// 处理卡片左滑删除、右滑喜欢或上滑保留手势动作。
   Future<void> handleSwipe(MediaItem item, SwipeDirection direction) async {
     if (_isDisposed) {

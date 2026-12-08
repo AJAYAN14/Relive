@@ -353,10 +353,9 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
                         hapticsEnabled: haptics,
                         onFilterTap: () => widget.controller
                             .openOverlay(OrganizeOverlay.filter),
+                        onLikesTap: widget.onOpenLikes,
                         onMonthlyTap: () => widget.controller
                             .openOverlay(OrganizeOverlay.monthlyList),
-                        onDeepOrganizeTap: () => widget.controller
-                            .openOverlay(OrganizeOverlay.deepOrganize),
                         onTrashTap: () => widget.controller
                             .openOverlay(OrganizeOverlay.deleteReview),
                       ),
@@ -371,9 +370,10 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
                       padding: const EdgeInsets.symmetric(
                         horizontal: AppSpacing.md,
                       ),
-                      child: Row(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
-                          if (state.comboCount > 1)
+                          if (state.comboCount > 1) ...<Widget>[
                             Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: AppSpacing.md,
@@ -393,54 +393,73 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
                                 ),
                               ),
                             ),
-                          const Spacer(),
-                          if (state.undoStack.isNotEmpty)
-                            ReliveBounceTap(
+                            const SizedBox(height: AppSpacing.xs),
+                          ],
+                          if (state.queue.isNotEmpty && !_showDropRow)
+                            _OrganizeQuickActionBar(
+                              canUndo: state.undoStack.isNotEmpty,
                               hapticsEnabled: haptics,
-                              semanticsButton: true,
-                              semanticsLabel: l10n.organizeUndo,
-                              focusBorderRadius: const BorderRadius.all(
-                                Radius.circular(AppRadius.pill),
-                              ),
-                              onTap: widget.controller.handleUndo,
-                              child: Container(
-                                constraints: const BoxConstraints(minHeight: 44),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpacing.md,
-                                  vertical: AppSpacing.xs,
+                              onDelete: () => widget.controller
+                                  .triggerSwipeAction(SwipeDirection.left),
+                              onUndo: widget.controller.handleUndo,
+                              onKeep: () => widget.controller
+                                  .triggerSwipeAction(SwipeDirection.up),
+                              onLike: () => widget.controller
+                                  .triggerSwipeAction(SwipeDirection.right),
+                            )
+                          else if (state.queue.isEmpty &&
+                              state.undoStack.isNotEmpty)
+                            Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: ReliveBounceTap(
+                                hapticsEnabled: haptics,
+                                semanticsButton: true,
+                                semanticsLabel: l10n.organizeUndo,
+                                focusBorderRadius: const BorderRadius.all(
+                                  Radius.circular(AppRadius.pill),
                                 ),
-                                decoration: BoxDecoration(
-                                  color: semantic.surfaceElevated
-                                      .withValues(alpha: 0.95),
-                                  borderRadius:
-                                      BorderRadius.circular(AppRadius.pill),
-                                  border: Border.all(
-                                    color: semantic.borderSubtle,
+                                onTap: widget.controller.handleUndo,
+                                child: Container(
+                                  constraints:
+                                      const BoxConstraints(minHeight: 44),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.md,
+                                    vertical: AppSpacing.xs,
                                   ),
-                                  boxShadow: <BoxShadow>[
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.08),
-                                      blurRadius: 8,
-                                      offset: const Offset(0, 2),
+                                  decoration: BoxDecoration(
+                                    color: semantic.surfaceElevated
+                                        .withValues(alpha: 0.95),
+                                    borderRadius:
+                                        BorderRadius.circular(AppRadius.pill),
+                                    border: Border.all(
+                                      color: semantic.borderSubtle,
                                     ),
-                                  ],
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    Icon(
-                                      Icons.replay_rounded,
-                                      size: 16,
-                                      color: semantic.textPrimary,
-                                    ),
-                                    const SizedBox(width: AppSpacing.xs),
-                                    Text(
-                                      l10n.organizeUndo,
-                                      style: textTheme.labelLarge?.copyWith(
+                                    boxShadow: <BoxShadow>[
+                                      BoxShadow(
+                                        color:
+                                            Colors.black.withValues(alpha: 0.08),
+                                        blurRadius: 8,
+                                        offset: const Offset(0, 2),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      Icon(
+                                        Icons.replay_rounded,
+                                        size: 16,
                                         color: semantic.textPrimary,
                                       ),
-                                    ),
-                                  ],
+                                      const SizedBox(width: AppSpacing.xs),
+                                      Text(
+                                        l10n.organizeUndo,
+                                        style: textTheme.labelLarge?.copyWith(
+                                          color: semantic.textPrimary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -628,17 +647,38 @@ class _OrganizeTopBar extends StatelessWidget {
     required this.state,
     required this.hapticsEnabled,
     required this.onFilterTap,
+    required this.onLikesTap,
     required this.onMonthlyTap,
-    required this.onDeepOrganizeTap,
     required this.onTrashTap,
   });
 
   final OrganizeState state;
   final bool hapticsEnabled;
   final VoidCallback onFilterTap;
+  final VoidCallback onLikesTap;
   final VoidCallback onMonthlyTap;
-  final VoidCallback onDeepOrganizeTap;
   final VoidCallback onTrashTap;
+
+  String _resolveFilterLabel(BuildContext context) {
+    final l10n = context.l10n;
+    final parts = <String>[];
+    if (state.filterFolder != 'All') {
+      parts.add(state.filterFolder);
+    }
+    if (state.filterType != 'All') {
+      final typeLabel = switch (state.filterType.toLowerCase()) {
+        'image' => l10n.organizeFilterImage,
+        'video' => l10n.organizeFilterVideo,
+        'live' => l10n.organizeFilterLive,
+        _ => state.filterType,
+      };
+      parts.add(typeLabel);
+    }
+    if (state.filterMonth != 'All') {
+      parts.add(state.filterMonth);
+    }
+    return parts.isEmpty ? l10n.organizeFilterAll : parts.join(' · ');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -684,11 +724,9 @@ class _OrganizeTopBar extends StatelessWidget {
                   Icon(Icons.tune_rounded, size: 16, color: filterFg),
                   const SizedBox(width: 6),
                   ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: isWide ? 180 : 104),
+                    constraints: BoxConstraints(maxWidth: isWide ? 180 : 96),
                     child: Text(
-                      state.filterFolder == 'All'
-                          ? l10n.organizeFilterAll
-                          : state.filterFolder,
+                      _resolveFilterLabel(context),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: textTheme.labelLarge?.copyWith(color: filterFg),
@@ -742,19 +780,52 @@ class _OrganizeTopBar extends StatelessWidget {
         else
           const Spacer(),
         const SizedBox(width: AppSpacing.xs),
+        ReliveBounceTap(
+          hapticsEnabled: hapticsEnabled,
+          semanticsButton: true,
+          semanticsLabel: '${l10n.feedLikesTitle}: ${state.likedIds.length}',
+          focusBorderRadius:
+              const BorderRadius.all(Radius.circular(AppRadius.pill)),
+          onTap: onLikesTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 38),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm,
+              vertical: 6,
+            ),
+            decoration: BoxDecoration(
+              color: semantic.surfaceElevated,
+              borderRadius: BorderRadius.circular(AppRadius.pill),
+              border: Border.all(color: semantic.borderSubtle),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(
+                  Icons.favorite_rounded,
+                  size: 16,
+                  color: semantic.danger,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  '${state.likedIds.length}',
+                  style: AppTypography.tabular(
+                    textTheme.labelMedium?.copyWith(
+                      color: semantic.textPrimary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
         _TopIconButton(
           icon: Icons.calendar_month_outlined,
           iconColor: semantic.textPrimary,
           label: l10n.organizeMonthlyTitle,
           hapticsEnabled: hapticsEnabled,
           onTap: onMonthlyTap,
-        ),
-        _TopIconButton(
-          icon: Icons.auto_awesome_outlined,
-          iconColor: semantic.accent,
-          label: l10n.organizeDeepTitle,
-          hapticsEnabled: hapticsEnabled,
-          onTap: onDeepOrganizeTap,
         ),
         if (hasTrash) ...<Widget>[
           const SizedBox(width: AppSpacing.xxs),
@@ -846,6 +917,138 @@ class _TopIconButton extends StatelessWidget {
             ),
             child: Icon(icon, size: 18, color: iconColor),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OrganizeQuickActionBar extends StatelessWidget {
+  const _OrganizeQuickActionBar({
+    required this.canUndo,
+    required this.hapticsEnabled,
+    required this.onDelete,
+    required this.onUndo,
+    required this.onKeep,
+    required this.onLike,
+  });
+
+  final bool canUndo;
+  final bool hapticsEnabled;
+  final VoidCallback onDelete;
+  final VoidCallback onUndo;
+  final VoidCallback onKeep;
+  final VoidCallback onLike;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final semantic = context.semanticColors;
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: <Widget>[
+        _QuickActionCircleButton(
+          icon: Icons.close_rounded,
+          color: semantic.danger,
+          backgroundColor: semantic.surfaceElevated,
+          borderColor: semantic.danger.withValues(alpha: 0.25),
+          label: l10n.organizeTrash,
+          hapticsEnabled: hapticsEnabled,
+          onTap: onDelete,
+        ),
+        const SizedBox(width: AppSpacing.md),
+        _QuickActionCircleButton(
+          icon: Icons.replay_rounded,
+          color: canUndo ? semantic.textPrimary : semantic.textMuted,
+          backgroundColor: semantic.surfaceElevated,
+          borderColor: semantic.borderSubtle,
+          label: l10n.organizeUndo,
+          hapticsEnabled: hapticsEnabled,
+          enabled: canUndo,
+          size: 46,
+          iconSize: 20,
+          onTap: onUndo,
+        ),
+        const SizedBox(width: AppSpacing.md),
+        _QuickActionCircleButton(
+          icon: Icons.arrow_upward_rounded,
+          color: semantic.info,
+          backgroundColor: semantic.surfaceElevated,
+          borderColor: semantic.info.withValues(alpha: 0.28),
+          label: l10n.organizeKeep,
+          hapticsEnabled: hapticsEnabled,
+          size: 46,
+          iconSize: 20,
+          onTap: onKeep,
+        ),
+        const SizedBox(width: AppSpacing.md),
+        _QuickActionCircleButton(
+          icon: Icons.favorite_rounded,
+          color: semantic.accent,
+          backgroundColor: semantic.surfaceElevated,
+          borderColor: semantic.accent.withValues(alpha: 0.28),
+          label: l10n.organizeLike,
+          hapticsEnabled: hapticsEnabled,
+          onTap: onLike,
+        ),
+      ],
+    );
+  }
+}
+
+class _QuickActionCircleButton extends StatelessWidget {
+  const _QuickActionCircleButton({
+    required this.icon,
+    required this.color,
+    required this.backgroundColor,
+    required this.borderColor,
+    required this.label,
+    required this.hapticsEnabled,
+    required this.onTap,
+    this.enabled = true,
+    this.size = 54,
+    this.iconSize = 24,
+  });
+
+  final IconData icon;
+  final Color color;
+  final Color backgroundColor;
+  final Color borderColor;
+  final String label;
+  final bool hapticsEnabled;
+  final VoidCallback onTap;
+  final bool enabled;
+  final double size;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    return Opacity(
+      opacity: enabled ? 1.0 : 0.45,
+      child: ReliveBounceTap(
+        hapticsEnabled: hapticsEnabled && enabled,
+        semanticsButton: true,
+        semanticsLabel: label,
+        focusBorderRadius:
+            const BorderRadius.all(Radius.circular(AppRadius.pill)),
+        onTap: enabled ? onTap : () {},
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: backgroundColor.withValues(alpha: 0.96),
+            shape: BoxShape.circle,
+            border: Border.all(color: borderColor),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.08),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Icon(icon, size: iconSize, color: color),
         ),
       ),
     );
