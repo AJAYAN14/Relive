@@ -33,6 +33,7 @@ class OrganizeScreen extends StatefulWidget {
     required this.onOpenCompress,
     super.key,
     this.isActiveTab = true,
+    this.onOverlayActiveChanged,
   });
 
   /// 整理模块控制器。
@@ -50,6 +51,9 @@ class OrganizeScreen extends StatefulWidget {
   /// 当前是否处于底部导航激活页签，非激活时暂停卡片视频。
   final bool isActiveTab;
 
+  /// 整理全屏浮层或大图预览激活状态变化回调，用于控制宿主底部导航栏显隐。
+  final ValueChanged<bool>? onOverlayActiveChanged;
+
   @override
   State<OrganizeScreen> createState() => _OrganizeScreenState();
 }
@@ -61,13 +65,53 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
   Map<String, Rect> _dropFolderRects = const <String, Rect>{};
   String? _activeDropTargetId;
   MediaItem? _fullScreenItem;
+  bool _reportedOverlayActive = false;
 
   @override
   void initState() {
     super.initState();
+    widget.controller.addListener(_syncOverlayActive);
     final repo = widget.controller.mediaRepository;
     if (repo.items.isEmpty && !repo.isLoading) {
       repo.refresh();
+    }
+    if (_computeOverlayActive(widget.controller.state)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _syncOverlayActive();
+        }
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant OrganizeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.controller != oldWidget.controller) {
+      oldWidget.controller.removeListener(_syncOverlayActive);
+      widget.controller.addListener(_syncOverlayActive);
+      _syncOverlayActive();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_syncOverlayActive);
+    if (_reportedOverlayActive) {
+      widget.onOverlayActiveChanged?.call(false);
+    }
+    super.dispose();
+  }
+
+  bool _computeOverlayActive(OrganizeState state) {
+    return _fullScreenItem != null || state.activeOverlay != OrganizeOverlay.none;
+  }
+
+  void _syncOverlayActive() {
+    final nextActive = _computeOverlayActive(widget.controller.state);
+    if (nextActive != _reportedOverlayActive) {
+      _reportedOverlayActive = nextActive;
+      widget.onOverlayActiveChanged?.call(nextActive);
     }
   }
 
@@ -284,11 +328,13 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
                         setState(() {
                           _fullScreenItem = item;
                         });
+                        _syncOverlayActive();
                       },
                       onLongClick: (item) {
                         setState(() {
                           _fullScreenItem = item;
                         });
+                        _syncOverlayActive();
                       },
                       onClearUndoAnimation:
                           widget.controller.clearUndoAnimation,
@@ -475,6 +521,17 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
                 trashItems: state.pendingTrashItems,
                 controller: widget.controller,
                 onDismiss: widget.controller.closeOverlay,
+                onRemoveFromTrash: (selected) async {
+                  final removedCount = await widget.controller
+                      .removeSelectedPendingTrash(selected);
+                  if (context.mounted && removedCount > 0) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(l10n.organizeRemoveFromTrashSuccess),
+                      ),
+                    );
+                  }
+                },
                 onDeleteConfirmed: (selected) async {
                   final ok = await widget.controller
                       .deleteSelectedPendingTrash(selected);
@@ -527,6 +584,7 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
                   setState(() {
                     _fullScreenItem = null;
                   });
+                  _syncOverlayActive();
                 },
                 child: ReliveThumbnail(
                   cacheKey: 'full_${_fullScreenItem!.id}',
@@ -548,6 +606,7 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
       setState(() {
         _fullScreenItem = null;
       });
+      _syncOverlayActive();
       return;
     }
     if (state.activeOverlay == OrganizeOverlay.deleteReview &&

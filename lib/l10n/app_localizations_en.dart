@@ -589,6 +589,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String organizeRemoveCount(int arg1) {
+    return 'Remove ($arg1)';
+  }
+
+  @override
+  String get organizeRemoveFromTrashSuccess => 'Removed from Trash';
+
+  @override
   String get organizeDeleteConfirmTitle => 'Confirm Delete';
 
   @override

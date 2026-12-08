@@ -11,7 +11,7 @@ abstract final class ReliveLayoutMetrics {
   /// 底部浮空导航栏之上的推荐内容留白高度（包含系统手势条高度）。
   static double bottomNavClearance(BuildContext context) {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    return 116.0 + bottomInset;
+    return 100.0 + bottomInset;
   }
 
   /// 根据可用宽度计算自适应网格列数，避免在窄屏过挤或平板过宽。

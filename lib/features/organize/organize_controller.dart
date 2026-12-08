@@ -705,6 +705,65 @@ class OrganizeController extends ChangeNotifier {
     return true;
   }
 
+  /// 将指定的待删项移出废纸篓队列并标记为保留。
+  Future<int> removeSelectedPendingTrash(List<MediaItem> selectedItems) async {
+    if (_isDisposed || selectedItems.isEmpty) {
+      return 0;
+    }
+    final pendingTrash = Set<int>.of(preferences.pendingTrashIds);
+    var removedCount = 0;
+    var removedBytes = 0;
+
+    for (final item in selectedItems) {
+      if (pendingTrash.remove(item.id)) {
+        removedCount++;
+        removedBytes += item.size;
+      }
+      if (item.livePhotoVideoId != null) {
+        pendingTrash.remove(item.livePhotoVideoId);
+      }
+    }
+
+    if (removedCount == 0) {
+      return 0;
+    }
+
+    final currentStats = preferences.stats;
+    final updatedStats = currentStats.copyWith(
+      trashed: (currentStats.trashed - removedCount).clamp(
+        0,
+        currentStats.trashed,
+      ),
+      savedSize: (currentStats.savedSize - removedBytes).clamp(
+        0,
+        currentStats.savedSize,
+      ),
+      skipped: currentStats.skipped + removedCount,
+    );
+
+    await preferences.batchUpdate(() async {
+      await preferences.setPendingTrashIds(pendingTrash);
+      await preferences.setStats(updatedStats);
+    });
+
+    if (_isDisposed) {
+      return removedCount;
+    }
+
+    final nextState = _state.copyWith(
+      pendingTrashIds: Set<int>.unmodifiable(pendingTrash),
+    );
+    _state = nextState.copyWith(
+      activeOverlay:
+          nextState.pendingTrashItems.isEmpty || pendingTrash.isEmpty
+              ? OrganizeOverlay.none
+              : nextState.activeOverlay,
+    );
+    _refreshFolderOptionsAndRemaining();
+    notifyListeners();
+    return removedCount;
+  }
+
   /// 按需读取卡片完整 EXIF 参数，并同步回全局仓库。
   Future<MediaItem> loadExif(MediaItem item) async {
     final result = await mediaRepository.loadExif(item);
@@ -996,7 +1055,7 @@ class OrganizeController extends ChangeNotifier {
       }
       switch (type.toLowerCase()) {
         case 'image':
-          if (!item.isPhoto || item.isLivePhoto) {
+          if (!item.isPhoto) {
             return false;
           }
         case 'video':

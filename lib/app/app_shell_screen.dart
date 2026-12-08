@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -14,6 +15,7 @@ class AppShellScreen extends StatelessWidget {
     required this.navigationShell,
     super.key,
     this.preferences,
+    this.hideBottomBarListenable,
   });
 
   /// `go_router` 多分支导航壳控制器。
@@ -21,6 +23,9 @@ class AppShellScreen extends StatelessWidget {
 
   /// 用于读取实时触觉反馈开关的可选偏好服务。
   final PreferencesService? preferences;
+
+  /// 为 true 时隐藏底部浮空导航栏（例如整理页全屏浮层或大图预览激活时）。
+  final ValueListenable<bool>? hideBottomBarListenable;
 
   @override
   Widget build(BuildContext context) {
@@ -60,40 +65,86 @@ class AppShellScreen extends StatelessWidget {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlayStyle,
       child: Scaffold(
-      body: Stack(
-        children: <Widget>[
-          Positioned.fill(child: navigationShell),
-          Positioned(
-            left: AppSpacing.lg,
-            right: AppSpacing.lg,
-            bottom: AppSpacing.xl + bottomPadding,
-            child: SafeArea(
-              top: false,
-              bottom: false,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: AppBreakpoints.floatingNavMaxWidth,
-                  ),
-                  child: _FloatingBottomBar(
-                    currentIndex: navigationShell.currentIndex,
+        body: Stack(
+          children: <Widget>[
+            Positioned.fill(child: navigationShell),
+            if (hideBottomBarListenable == null)
+              _buildFloatingBarOverlay(
+                context,
+                bottomPadding: bottomPadding,
+                tabs: tabs,
+                isHidden: false,
+              )
+            else
+              ValueListenableBuilder<bool>(
+                valueListenable: hideBottomBarListenable!,
+                builder: (context, hideRequested, _) {
+                  return _buildFloatingBarOverlay(
+                    context,
+                    bottomPadding: bottomPadding,
                     tabs: tabs,
-                    onTabSelected: (index) {
-                      if (preferences?.isHapticsEnabled ?? true) {
-                        HapticFeedback.mediumImpact();
-                      }
-                      navigationShell.goBranch(
-                        index,
-                        initialLocation: index == navigationShell.currentIndex,
-                      );
-                    },
+                    isHidden:
+                        hideRequested && navigationShell.currentIndex == 0,
+                  );
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFloatingBarOverlay(
+    BuildContext context, {
+    required double bottomPadding,
+    required List<({IconData icon, IconData activeIcon, String label})> tabs,
+    required bool isHidden,
+  }) {
+    final animDuration = AppMotion.resolveDuration(context, AppMotion.fast);
+    return Positioned(
+      left: AppSpacing.lg,
+      right: AppSpacing.lg,
+      bottom: AppSpacing.xs + bottomPadding,
+      child: IgnorePointer(
+        ignoring: isHidden,
+        child: ExcludeSemantics(
+          excluding: isHidden,
+          child: AnimatedSlide(
+            offset: isHidden ? const Offset(0, 1.5) : Offset.zero,
+            duration: animDuration,
+            curve: AppMotion.standardCurve,
+            child: AnimatedOpacity(
+              opacity: isHidden ? 0.0 : 1.0,
+              duration: animDuration,
+              curve: AppMotion.standardCurve,
+              child: SafeArea(
+                top: false,
+                bottom: false,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: AppBreakpoints.floatingNavMaxWidth,
+                    ),
+                    child: _FloatingBottomBar(
+                      currentIndex: navigationShell.currentIndex,
+                      tabs: tabs,
+                      onTabSelected: (index) {
+                        if (preferences?.isHapticsEnabled ?? true) {
+                          HapticFeedback.mediumImpact();
+                        }
+                        navigationShell.goBranch(
+                          index,
+                          initialLocation:
+                              index == navigationShell.currentIndex,
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ],
-      ),
+        ),
       ),
     );
   }

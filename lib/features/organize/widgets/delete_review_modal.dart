@@ -20,6 +20,7 @@ class DeleteReviewModal extends StatefulWidget {
     required this.trashItems,
     required this.controller,
     required this.onDismiss,
+    required this.onRemoveFromTrash,
     required this.onDeleteConfirmed,
     super.key,
   });
@@ -33,6 +34,9 @@ class DeleteReviewModal extends StatefulWidget {
   /// 关闭取消审查回调。
   final VoidCallback onDismiss;
 
+  /// 将选中项移出废纸篓队列回调（参数为实际移出的项）。
+  final Future<void> Function(List<MediaItem> selectedItems) onRemoveFromTrash;
+
   /// 确认提交删除后的完成回调（参数为实际提交的项）。
   final Future<void> Function(List<MediaItem> selectedItems) onDeleteConfirmed;
 
@@ -44,7 +48,10 @@ class DeleteReviewModal extends StatefulWidget {
 class DeleteReviewModalState extends State<DeleteReviewModal> {
   late final Set<int> _selectedIds;
   bool _isDeleting = false;
+  bool _isRemoving = false;
   MediaItem? _previewItem;
+
+  bool get _isBusy => _isDeleting || _isRemoving;
 
   /// 若当前正在全屏预览待删图片，则关闭预览并返回 true。
   bool dismissPreviewIfOpen() {
@@ -61,6 +68,15 @@ class DeleteReviewModalState extends State<DeleteReviewModal> {
     _selectedIds = widget.trashItems.map((e) => e.id).toSet();
   }
 
+  @override
+  void didUpdateWidget(covariant DeleteReviewModal oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.trashItems != oldWidget.trashItems) {
+      final validIds = widget.trashItems.map((e) => e.id).toSet();
+      _selectedIds.removeWhere((id) => !validIds.contains(id));
+    }
+  }
+
   Future<Uint8List?> _loadThumb(MediaItem item, {int size = 320}) async {
     final result = await widget.controller.fileOperationService.loadThumbnail(
       item: item,
@@ -73,8 +89,28 @@ class DeleteReviewModalState extends State<DeleteReviewModal> {
     };
   }
 
+  Future<void> _removeSelectedFromTrash() async {
+    if (_isBusy || _selectedIds.isEmpty) {
+      return;
+    }
+    setState(() {
+      _isRemoving = true;
+    });
+
+    final selectedItems = widget.trashItems
+        .where((e) => _selectedIds.contains(e.id))
+        .toList(growable: false);
+    await widget.onRemoveFromTrash(selectedItems);
+
+    if (mounted) {
+      setState(() {
+        _isRemoving = false;
+      });
+    }
+  }
+
   Future<void> _confirmAndDelete() async {
-    if (_isDeleting || _selectedIds.isEmpty) {
+    if (_isBusy || _selectedIds.isEmpty) {
       return;
     }
     final l10n = context.l10n;
@@ -130,7 +166,6 @@ class DeleteReviewModalState extends State<DeleteReviewModal> {
     final semantic = context.semanticColors;
     final textTheme = context.textTheme;
     final haptics = widget.controller.isHapticsEnabled;
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     return Material(
       color: semantic.canvas,
@@ -248,28 +283,67 @@ class DeleteReviewModalState extends State<DeleteReviewModal> {
                 if (widget.trashItems.isNotEmpty)
                   ReliveResponsiveContainer(
                     applyHorizontalSafeArea: false,
-                    padding: EdgeInsets.fromLTRB(
+                    padding: const EdgeInsets.fromLTRB(
                       AppSpacing.lg,
                       AppSpacing.sm,
                       AppSpacing.lg,
-                      AppSpacing.md + bottomInset,
+                      AppSpacing.md,
                     ),
-                    child: ReliveButton(
-                      backgroundColor: semantic.danger,
-                      foregroundColor: Colors.white,
-                      expandWidth: true,
-                      enabled: _selectedIds.isNotEmpty && !_isDeleting,
-                      onTap: _confirmAndDelete,
-                      child: _isDeleting
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : Text(l10n.organizeDeleteCount(_selectedIds.length)),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: ReliveButton(
+                            backgroundColor: semantic.surfaceElevated,
+                            foregroundColor: semantic.textPrimary,
+                            borderColor: semantic.borderSubtle,
+                            expandWidth: true,
+                            enabled: _selectedIds.isNotEmpty && !_isBusy,
+                            onTap: _removeSelectedFromTrash,
+                            child: _isRemoving
+                                ? SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: semantic.textPrimary,
+                                    ),
+                                  )
+                                : Text(
+                                    l10n.organizeRemoveCount(
+                                      _selectedIds.length,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: ReliveButton(
+                            backgroundColor: semantic.danger,
+                            foregroundColor: Colors.white,
+                            expandWidth: true,
+                            enabled: _selectedIds.isNotEmpty && !_isBusy,
+                            onTap: _confirmAndDelete,
+                            child: _isDeleting
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Text(
+                                    l10n.organizeDeleteCount(
+                                      _selectedIds.length,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
               ],

@@ -80,6 +80,7 @@ GoRouter createAppRouter({
   final isFeedTabActiveNotifier = ValueNotifier<bool>(
     initialLocation == AppRoutes.feed,
   );
+  final isOrganizeOverlayActiveNotifier = ValueNotifier<bool>(false);
   late final GoRouter router;
   router = GoRouter(
     initialLocation: initialLocation,
@@ -119,6 +120,7 @@ GoRouter createAppRouter({
           return AppShellScreen(
             navigationShell: navigationShell,
             preferences: dependencies?.preferences,
+            hideBottomBarListenable: isOrganizeOverlayActiveNotifier,
           );
         },
         branches: <StatefulShellBranch>[
@@ -138,6 +140,12 @@ GoRouter createAppRouter({
                       return OrganizeScreen(
                         controller: organizeController,
                         isActiveTab: isOrganizeActive,
+                        onOverlayActiveChanged: (isActive) {
+                          if (isOrganizeOverlayActiveNotifier.value !=
+                              isActive) {
+                            isOrganizeOverlayActiveNotifier.value = isActive;
+                          }
+                        },
                         onOpenLikes: () => context.push(AppRoutes.likes),
                         onOpenClean: (tabIndex) =>
                             context.push('${AppRoutes.clean}?tab=$tabIndex'),

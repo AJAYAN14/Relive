@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:relive/app/app_router.dart';
 import 'package:relive/core/media/file_operation_service.dart';
 import 'package:relive/core/media/media_analysis_service.dart';
 import 'package:relive/core/media/media_repository.dart';
@@ -459,5 +460,226 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(controller.state.activeOverlay, equals(OrganizeOverlay.none));
+  });
+
+  test('removeSelectedPendingTrash removes items from trash and updates stats',
+      () async {
+    final prefs = await PreferencesService.create();
+    await prefs.setQueueOrder('time');
+    final items = <MediaItem>[
+      _item(1, bucket: 'Camera', size: 1000),
+      _item(2, bucket: 'Camera', size: 2000),
+    ];
+    final fakeLibrary = _FakeMediaLibrary(items);
+    final repo = MediaRepository(fakeLibrary);
+    await repo.refresh();
+
+    final controller = OrganizeController(
+      mediaRepository: repo,
+      fileOperationService: FileOperationService(
+        libraryService: fakeLibrary,
+        repository: repo,
+      ),
+      analysisService: MediaAnalysisService(_FakeMediaAnalysis()),
+      preferences: prefs,
+      soundEffectPlayer: SoundEffectPlayer(
+        platformService: _FakeSoundEffectPlatform(),
+        preferences: prefs,
+      ),
+    );
+    addTearDown(controller.dispose);
+
+    await controller.handleSwipe(controller.state.queue.first, SwipeDirection.left);
+    await controller.handleSwipe(controller.state.queue.first, SwipeDirection.left);
+    expect(controller.state.pendingTrashIds, equals(<int>{2, 1}));
+    expect(prefs.stats.trashed, equals(2));
+    expect(prefs.stats.savedSize, equals(3000));
+    expect(prefs.stats.skipped, equals(0));
+
+    controller.openOverlay(OrganizeOverlay.deleteReview);
+    final removedFirst = await controller.removeSelectedPendingTrash(
+      <MediaItem>[items.first],
+    );
+    expect(removedFirst, equals(1));
+    expect(controller.state.pendingTrashIds, equals(<int>{2}));
+    expect(controller.state.processedIds, contains(1));
+    expect(prefs.stats.trashed, equals(1));
+    expect(prefs.stats.savedSize, equals(2000));
+    expect(prefs.stats.skipped, equals(1));
+    expect(controller.state.activeOverlay, equals(OrganizeOverlay.deleteReview));
+
+    final removedSecond = await controller.removeSelectedPendingTrash(
+      <MediaItem>[items.last],
+    );
+    expect(removedSecond, equals(1));
+    expect(controller.state.pendingTrashIds, isEmpty);
+    expect(prefs.stats.trashed, equals(0));
+    expect(prefs.stats.savedSize, equals(0));
+    expect(prefs.stats.skipped, equals(2));
+    expect(controller.state.activeOverlay, equals(OrganizeOverlay.none));
+  });
+
+  testWidgets(
+      'DeleteReviewModal shows Remove/Delete buttons and hides shell bottom bar',
+      (tester) async {
+    final prefs = await PreferencesService.create();
+    await prefs.setQueueOrder('time');
+    final items = <MediaItem>[
+      _item(1, bucket: 'Camera', size: 1000),
+      _item(2, bucket: 'Travel', size: 2000),
+    ];
+    final fakeLibrary = _FakeMediaLibrary(items);
+    final repo = MediaRepository(fakeLibrary);
+    await repo.refresh();
+
+    final controller = OrganizeController(
+      mediaRepository: repo,
+      fileOperationService: FileOperationService(
+        libraryService: fakeLibrary,
+        repository: repo,
+      ),
+      analysisService: MediaAnalysisService(_FakeMediaAnalysis()),
+      preferences: prefs,
+      soundEffectPlayer: SoundEffectPlayer(
+        platformService: _FakeSoundEffectPlatform(),
+        preferences: prefs,
+      ),
+    );
+    addTearDown(controller.dispose);
+
+    await controller.handleSwipe(controller.state.queue.first, SwipeDirection.left);
+    await controller.handleSwipe(controller.state.queue.first, SwipeDirection.left);
+
+    final router = createAppRouter(
+      organizeController: controller,
+      initialLocation: AppRoutes.organize,
+    );
+    addTearDown(router.dispose);
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp.router(
+        theme: AppTheme.light,
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        routerConfig: router,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final navBarFinder = find.text('Live Feed');
+    expect(navBarFinder, findsOneWidget);
+    final navOpacityBefore = tester.widget<AnimatedOpacity>(
+      find.ancestor(of: navBarFinder, matching: find.byType(AnimatedOpacity)),
+    );
+    expect(navOpacityBefore.opacity, equals(1.0));
+
+    controller.openOverlay(OrganizeOverlay.deleteReview);
+    await tester.pumpAndSettle();
+
+    final navOpacityDuring = tester.widget<AnimatedOpacity>(
+      find.ancestor(of: navBarFinder, matching: find.byType(AnimatedOpacity)),
+    );
+    final navIgnoreDuring = tester.widget<IgnorePointer>(
+      find
+          .ancestor(
+            of: navBarFinder,
+            matching: find.byType(IgnorePointer),
+          )
+          .first,
+    );
+    expect(navOpacityDuring.opacity, equals(0.0));
+    expect(navIgnoreDuring.ignoring, isTrue);
+    expect(find.text('Remove (2)'), findsOneWidget);
+    expect(find.text('Delete (2)'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey<int>(2)));
+    await tester.pump();
+    expect(find.text('Remove (1)'), findsOneWidget);
+    expect(find.text('Delete (1)'), findsOneWidget);
+
+    await tester.tap(find.text('Remove (1)'));
+    await tester.pumpAndSettle();
+    expect(controller.state.pendingTrashIds, equals(<int>{2}));
+    expect(find.byKey(const ValueKey<int>(1)), findsNothing);
+    expect(find.byKey(const ValueKey<int>(2)), findsOneWidget);
+    expect(find.text('Remove (0)'), findsOneWidget);
+    expect(find.text('Delete (0)'), findsOneWidget);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    final navOpacityAfter = tester.widget<AnimatedOpacity>(
+      find.ancestor(of: navBarFinder, matching: find.byType(AnimatedOpacity)),
+    );
+    expect(navOpacityAfter.opacity, equals(1.0));
+  });
+
+  test('applyFilters Image includes static and live photos while excluding video',
+      () async {
+    final prefs = await PreferencesService.create();
+    await prefs.setQueueOrder('time');
+    final staticPhoto = _item(1, bucket: 'Camera');
+    final livePhoto = MediaItem(
+      id: 2,
+      uri: Uri.parse('content://media/2'),
+      type: 'photo',
+      dateAdded: 1710000200,
+      size: 2048,
+      width: 1080,
+      height: 1920,
+      mimeType: 'image/jpeg',
+      displayName: 'LIVE_2.jpg',
+      isLivePhoto: true,
+      bucketName: 'Camera',
+    );
+    final videoItem = MediaItem(
+      id: 3,
+      uri: Uri.parse('content://media/3'),
+      type: 'video',
+      dateAdded: 1710000300,
+      size: 4096,
+      width: 1080,
+      height: 1920,
+      mimeType: 'video/mp4',
+      displayName: 'VID_3.mp4',
+      bucketName: 'Camera',
+    );
+    final fakeLibrary = _FakeMediaLibrary(
+      <MediaItem>[staticPhoto, livePhoto, videoItem],
+    );
+    final repo = MediaRepository(fakeLibrary);
+    await repo.refresh();
+
+    final controller = OrganizeController(
+      mediaRepository: repo,
+      fileOperationService: FileOperationService(
+        libraryService: fakeLibrary,
+        repository: repo,
+      ),
+      analysisService: MediaAnalysisService(_FakeMediaAnalysis()),
+      preferences: prefs,
+      soundEffectPlayer: SoundEffectPlayer(
+        platformService: _FakeSoundEffectPlatform(),
+        preferences: prefs,
+      ),
+    );
+    addTearDown(controller.dispose);
+
+    await controller.applyFilters(folder: 'All', type: 'Image', month: 'All');
+    expect(controller.state.queue.map((e) => e.id).toList(), <int>[2, 1]);
+
+    await controller.applyFilters(folder: 'All', type: 'Video', month: 'All');
+    expect(controller.state.queue.map((e) => e.id).toList(), <int>[3]);
+
+    await controller.applyFilters(folder: 'All', type: 'Live', month: 'All');
+    expect(controller.state.queue.map((e) => e.id).toList(), <int>[2]);
   });
 }

@@ -253,6 +253,15 @@
       }
     }
   },
+  "organizeRemoveCount": "Remove ({arg1})",
+  "@organizeRemoveCount": {
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      }
+    }
+  },
+  "organizeRemoveFromTrashSuccess": "Removed from Trash",
   "organizeDeleteConfirmTitle": "Confirm Delete",
   "organizeDeleteConfirmMessage": "Are you sure you want to delete {arg1} selected items? They will be moved to Trash.",
   "@organizeDeleteConfirmMessage": {

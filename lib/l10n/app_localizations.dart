@@ -1196,6 +1196,18 @@ abstract class AppLocalizations {
   /// **'Delete ({arg1})'**
   String organizeDeleteCount(int arg1);
 
+  /// No description provided for @organizeRemoveCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove ({arg1})'**
+  String organizeRemoveCount(int arg1);
+
+  /// No description provided for @organizeRemoveFromTrashSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed from Trash'**
+  String get organizeRemoveFromTrashSuccess;
+
   /// No description provided for @organizeDeleteConfirmTitle.
   ///
   /// In en, this message translates to:

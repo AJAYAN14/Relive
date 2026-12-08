@@ -579,6 +579,14 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String organizeRemoveCount(int arg1) {
+    return '移除 ($arg1)';
+  }
+
+  @override
+  String get organizeRemoveFromTrashSuccess => '已从废纸篓移除';
+
+  @override
   String get organizeDeleteConfirmTitle => '确认删除';
 
   @override
