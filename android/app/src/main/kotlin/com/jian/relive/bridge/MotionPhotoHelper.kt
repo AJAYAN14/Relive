@@ -15,8 +15,9 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object MotionPhotoHelper {
     private const val TAG = "MotionPhotoHelper"
-    private const val HEADER_SCAN_SIZE = 65536
+    private const val HEADER_SCAN_SIZE = 262144
     private const val CHUNK_SIZE = 65536
+    const val MIN_SCAN_SIZE = 500 * 1024L
 
     private const val PREFS_NAME = "motion_photo_cache"
     private const val KEY_LIVE_IDS = "live_photo_ids"
@@ -110,8 +111,7 @@ object MotionPhotoHelper {
     ): Boolean {
         motionPhotoStatusCache[id]?.let { return it }
 
-        // 嵌入视频轨的动态照片通常大于 1.5MB，低于该阈值直接视为静态照片
-        if (fileSize < 1500 * 1024L) {
+        if (fileSize < MIN_SCAN_SIZE) {
             motionPhotoStatusCache[id] = false
             return false
         }
@@ -141,7 +141,7 @@ object MotionPhotoHelper {
                 return false
             }
 
-            val offsetFromXmp = parseOffsetFromXmp(xmpString, fileSize)
+            val offsetFromXmp = parseOffsetFromXmp(context, uri, path, xmpString, fileSize)
             val isMotion = if (offsetFromXmp > 0 && offsetFromXmp < fileSize) {
                 videoOffsetCache[id] = offsetFromXmp
                 true
@@ -193,7 +193,7 @@ object MotionPhotoHelper {
             val headerBytes = readHeaderBytes(context, uri, path, HEADER_SCAN_SIZE)
             if (headerBytes != null) {
                 val xmpString = String(headerBytes, StandardCharsets.ISO_8859_1)
-                offset = parseOffsetFromXmp(xmpString, fileSize)
+                offset = parseOffsetFromXmp(context, uri, path, xmpString, fileSize)
             }
             if (offset == null || offset <= 0) {
                 offset = searchFtypOffsetChunked(context, uri, path, fileSize)
@@ -248,24 +248,70 @@ object MotionPhotoHelper {
         }
     }
 
-    private fun parseOffsetFromXmp(xmpString: String, fileSize: Long): Long {
+    private fun parseOffsetFromXmp(
+        context: Context,
+        uri: Uri,
+        path: String?,
+        xmpString: String,
+        fileSize: Long
+    ): Long {
         val microVideoRegex = Regex("""MicroVideoOffset(?:=['"]|>)\s*(\d+)""", RegexOption.IGNORE_CASE)
         val matchMicro = microVideoRegex.findAll(xmpString).lastOrNull()
         if (matchMicro != null) {
             val length = matchMicro.groupValues[1].toLongOrNull()
             if (length != null && length in 10000 until fileSize) {
-                return fileSize - length
+                val candidate = fileSize - length
+                if (hasFtypHeaderAt(context, uri, path, candidate, fileSize)) {
+                    return candidate
+                }
             }
         }
 
         val itemLengthRegex = Regex("""Item:Length(?:=['"]|>)\s*(\d+)""", RegexOption.IGNORE_CASE)
-        for (match in itemLengthRegex.findAll(xmpString)) {
+        val itemMatches = itemLengthRegex.findAll(xmpString).toList()
+        for (match in itemMatches.asReversed()) {
             val length = match.groupValues[1].toLongOrNull()
             if (length != null && length in 10000 until fileSize) {
-                return fileSize - length
+                val candidate = fileSize - length
+                if (hasFtypHeaderAt(context, uri, path, candidate, fileSize)) {
+                    return candidate
+                }
             }
         }
         return -1L
+    }
+
+    private fun hasFtypHeaderAt(
+        context: Context,
+        uri: Uri,
+        path: String?,
+        offset: Long,
+        fileSize: Long
+    ): Boolean {
+        if (offset < 0 || offset + 8 > fileSize) return false
+        val header = ByteArray(8)
+        return try {
+            val read = if (path != null && File(path).canRead()) {
+                RandomAccessFile(path, "r").use { raf ->
+                    raf.seek(offset)
+                    raf.read(header)
+                }
+            } else {
+                context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { pfd ->
+                    FileInputStream(pfd.fileDescriptor).use { fis ->
+                        fis.channel.position(offset)
+                        fis.read(header)
+                    }
+                } ?: 0
+            }
+            read == 8 &&
+                header[4] == 'f'.code.toByte() &&
+                header[5] == 't'.code.toByte() &&
+                header[6] == 'y'.code.toByte() &&
+                header[7] == 'p'.code.toByte()
+        } catch (e: Exception) {
+            false
+        }
     }
 
     private fun searchFtypOffsetChunked(
@@ -339,18 +385,26 @@ object MotionPhotoHelper {
     private fun readHeaderBytes(context: Context, uri: Uri, path: String?, size: Int): ByteArray? {
         try {
             val buffer = ByteArray(size)
-            var read = 0
+            var totalRead = 0
             if (path != null && File(path).canRead()) {
                 RandomAccessFile(path, "r").use { raf ->
-                    read = raf.read(buffer)
+                    while (totalRead < size) {
+                        val r = raf.read(buffer, totalRead, size - totalRead)
+                        if (r <= 0) break
+                        totalRead += r
+                    }
                 }
             } else {
                 context.contentResolver.openInputStream(uri)?.use { stream ->
-                    read = stream.read(buffer)
+                    while (totalRead < size) {
+                        val r = stream.read(buffer, totalRead, size - totalRead)
+                        if (r <= 0) break
+                        totalRead += r
+                    }
                 }
             }
-            if (read > 0) {
-                return if (read == size) buffer else buffer.copyOf(read)
+            if (totalRead > 0) {
+                return if (totalRead == size) buffer else buffer.copyOf(totalRead)
             }
         } catch (e: Exception) {
             Log.w(TAG, "读取文件头部字节失败: ${e.message}")

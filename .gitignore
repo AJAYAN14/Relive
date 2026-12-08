@@ -44,3 +44,8 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# iOS 构建产物与本地 Agent 技能包
+*.ipa
+.agents/
+skills-lock.json

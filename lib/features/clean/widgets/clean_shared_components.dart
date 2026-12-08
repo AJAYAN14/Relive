@@ -163,6 +163,8 @@ class CleanScanningWaitView extends StatelessWidget {
       child: Center(
         child: ReliveResponsiveContainer(
           maxWidth: AppBreakpoints.modalMaxWidth,
+          alignment: Alignment.center,
+          heightFactor: 1.0,
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
           child: Semantics(
             liveRegion: true,

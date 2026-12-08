@@ -24,7 +24,9 @@ class StatsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
     final bottomClearance = ReliveLayoutMetrics.bottomNavClearance(context);
+    final isWide = context.isWideLayout;
 
     return ListenableBuilder(
       listenable: controller,
@@ -33,63 +35,111 @@ class StatsScreen extends StatelessWidget {
 
         return Scaffold(
           backgroundColor: semantic.canvas,
-          body: Column(
-            children: <Widget>[
-              RelivePageHeader(title: l10n.statsTitle),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.only(
-                    top: AppSpacing.xs,
-                    bottom: bottomClearance,
-                  ),
-                  child: ReliveResponsiveContainer(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.lg,
-                    ),
-                    child: state.isLoading && state.stats.totalCount == 0
-                        ? const _StatsLoadingSkeleton()
-                        : Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: <Widget>[
-                              Padding(
-                                padding: const EdgeInsets.only(
-                                  bottom: AppSpacing.md,
-                                ),
-                                child: Align(
-                                  alignment: AlignmentDirectional.centerEnd,
-                                  child: StatsPeriodSegmentedControl(
-                                    selectedPeriod: state.period,
-                                    isHapticsEnabled: state.isHapticsEnabled,
-                                    onPeriodSelected: controller.selectPeriod,
-                                  ),
-                                ),
-                              ),
-                              StatsSummaryBanner(
-                                period: state.period,
-                                year: state.targetYear,
-                                month: state.targetMonth,
-                                canGoNext: state.canGoNext,
-                                canGoPrev: state.canGoPrev,
-                                stats: state.stats,
-                                isHapticsEnabled: state.isHapticsEnabled,
-                                onPrevTap: controller.navigatePrevious,
-                                onNextTap: controller.navigateNext,
-                              ),
-                              const SizedBox(height: AppSpacing.md),
-                              StatsMetricGrid(stats: state.stats),
-                              const SizedBox(height: AppSpacing.lg),
-                              StatsContributionHeatmap(
-                                period: state.period,
-                                year: state.targetYear,
-                                month: state.targetMonth,
-                                heatmapData: state.stats.heatmapData,
-                              ),
-                            ],
+          body: SafeArea(
+            bottom: false,
+            child: SingleChildScrollView(
+              padding: EdgeInsets.only(
+                top: AppSpacing.md,
+                bottom: bottomClearance,
+              ),
+              child: ReliveResponsiveContainer(
+                maxWidth: isWide ? 920 : AppBreakpoints.contentMaxWidth,
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            l10n.statsTitle,
+                            style: textTheme.displaySmall?.copyWith(
+                              color: semantic.textPrimary,
+                              letterSpacing: -0.6,
+                            ),
                           ),
-                  ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        StatsPeriodSegmentedControl(
+                          selectedPeriod: state.period,
+                          isHapticsEnabled: state.isHapticsEnabled,
+                          onPeriodSelected: controller.selectPeriod,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    if (state.isLoading && state.stats.totalCount == 0)
+                      const _StatsLoadingSkeleton()
+                    else if (isWide)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Expanded(
+                            flex: 5,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: <Widget>[
+                                StatsSummaryBanner(
+                                  period: state.period,
+                                  year: state.targetYear,
+                                  month: state.targetMonth,
+                                  canGoNext: state.canGoNext,
+                                  canGoPrev: state.canGoPrev,
+                                  stats: state.stats,
+                                  isHapticsEnabled: state.isHapticsEnabled,
+                                  onPrevTap: controller.navigatePrevious,
+                                  onNextTap: controller.navigateNext,
+                                ),
+                                const SizedBox(height: AppSpacing.sm),
+                                StatsMetricGrid(stats: state.stats),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(
+                            flex: 6,
+                            child: StatsContributionHeatmap(
+                              period: state.period,
+                              year: state.targetYear,
+                              month: state.targetMonth,
+                              heatmapData: state.stats.heatmapData,
+                              isHapticsEnabled: state.isHapticsEnabled,
+                            ),
+                          ),
+                        ],
+                      )
+                    else
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          StatsSummaryBanner(
+                            period: state.period,
+                            year: state.targetYear,
+                            month: state.targetMonth,
+                            canGoNext: state.canGoNext,
+                            canGoPrev: state.canGoPrev,
+                            stats: state.stats,
+                            isHapticsEnabled: state.isHapticsEnabled,
+                            onPrevTap: controller.navigatePrevious,
+                            onNextTap: controller.navigateNext,
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          StatsMetricGrid(stats: state.stats),
+                          const SizedBox(height: AppSpacing.sm),
+                          StatsContributionHeatmap(
+                            period: state.period,
+                            year: state.targetYear,
+                            month: state.targetMonth,
+                            heatmapData: state.stats.heatmapData,
+                            isHapticsEnabled: state.isHapticsEnabled,
+                          ),
+                        ],
+                      ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
         );
       },
@@ -103,13 +153,13 @@ class _StatsLoadingSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final semantic = context.semanticColors;
-    Widget box({double? width, required double height, BorderRadiusGeometry radius = AppRadius.mdAll}) {
+    Widget box({double? width, required double height}) {
       return Container(
         width: width,
         height: height,
         decoration: BoxDecoration(
           color: semantic.surfaceMuted,
-          borderRadius: radius,
+          borderRadius: AppRadius.mdAll,
         ),
       );
     }
@@ -117,34 +167,21 @@ class _StatsLoadingSkeleton extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: box(
-            width: 140,
-            height: 40,
-            radius: const BorderRadius.all(Radius.circular(AppRadius.pill)),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        box(height: 150),
-        const SizedBox(height: AppSpacing.md),
-        Row(
-          children: <Widget>[
-            Expanded(child: box(height: 108)),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(child: box(height: 108)),
-          ],
-        ),
+        box(height: 170),
+        const SizedBox(height: AppSpacing.sm),
+        box(height: 92),
         const SizedBox(height: AppSpacing.sm),
         Row(
           children: <Widget>[
-            Expanded(child: box(height: 108)),
+            Expanded(child: box(height: 110)),
             const SizedBox(width: AppSpacing.sm),
-            Expanded(child: box(height: 108)),
+            Expanded(child: box(height: 110)),
           ],
         ),
-        const SizedBox(height: AppSpacing.lg),
-        box(height: 160),
+        const SizedBox(height: AppSpacing.sm),
+        box(height: 58),
+        const SizedBox(height: AppSpacing.sm),
+        box(height: 180),
       ],
     );
   }

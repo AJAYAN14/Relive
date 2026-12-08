@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/common/context_extensions.dart';
@@ -217,8 +218,12 @@ class _LikesScreenState extends State<LikesScreen> {
             ? const <String>[]
             : widget.controller.getComments(currentItem.id);
 
-        return Scaffold(
-          backgroundColor: AppColors.reliveCanvasDark,
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle.light.copyWith(
+            statusBarColor: Colors.transparent,
+          ),
+          child: Scaffold(
+            backgroundColor: AppColors.reliveCanvasDark,
           body: Stack(
             fit: StackFit.expand,
             children: <Widget>[
@@ -594,6 +599,7 @@ class _LikesScreenState extends State<LikesScreen> {
                   ),
                 ),
             ],
+          ),
           ),
         );
       },

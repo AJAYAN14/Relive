@@ -31,6 +31,7 @@ class MainActivity : FlutterActivity() {
         }
         mediaLibraryBridge = MediaLibraryBridge(this).also { bridge ->
             MethodChannel(messenger, MediaLibraryBridge.CHANNEL_NAME).setMethodCallHandler(bridge)
+            EventChannel(messenger, MediaLibraryBridge.MOTION_EVENT_CHANNEL_NAME).setStreamHandler(bridge)
         }
         mediaAnalysisBridge = MediaAnalysisBridge(applicationContext).also { bridge ->
             MethodChannel(messenger, MediaAnalysisBridge.METHOD_CHANNEL_NAME).setMethodCallHandler(bridge)

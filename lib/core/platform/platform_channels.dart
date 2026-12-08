@@ -6,6 +6,10 @@ abstract final class PlatformChannels {
   /// 相册媒体库读写、缩略图、删除移动与分享通道。
   static const String mediaLibrary = 'com.jian.relive/media_library';
 
+  /// 相册实况/动态照片后台扫描增量发现事件流通道。
+  static const String mediaLibraryMotionEvents =
+      'com.jian.relive/media_library/motion_events';
+
   /// 端侧图像与视觉分析通道。
   static const String mediaAnalysis = 'com.jian.relive/media_analysis';
 

@@ -45,7 +45,7 @@ trigger: always_on
 - 修改配置、默认参数、行为分支  
 - **严禁修改 `原项目/` 目录下的任何文件**（`原项目/Relive` 仅作为只读参考基线）  
 - **严禁擅自执行卸载用户应用操作**（如 `adb uninstall`，任何情况下绝对不得私自卸载用户设备上的应用）  
-- **严禁亲自编译或安装 Debug 版本的 APK 到设备**（只能编译与安装 Release 版本的 APK，防止产生签名不兼容与数据丢失；唯一允许使用调试期命令的情况：**仅限于静态检查、单元测试与编译校验**，如 `flutter analyze`、`flutter test`，绝不得将 Debug 包安装到设备）  
+- **允许按需编译与安装 Debug 版本的 APK 到设备**：在获得用户明确指令或用于真机调试与热重载时，可执行 `flutter run`、编译或覆盖安装 Debug APK 到当前设备；若需从 Debug/Release 之间切换，须先向用户提示签名兼容性风险，且任何情况下仍严禁擅自执行 `adb uninstall`  
 - **严禁擅自推送代码到 GitHub 或任何远程仓库**（如 `git push` 等命令；未获得用户直接下达的明确推送指令前，任何情况下绝对不得私自执行推送操作）  
 - **严禁开启动态取色（Dynamic Color）**（在编写主题与 UI 相关代码时，严禁调用 `ColorScheme.fromSeed` 自动衍生调色板，严禁引入 `dynamic_color` 等壁纸动态取色机制，必须确保完全采用从 `原项目/Relive` 提取出的固定静态配色）  
 - **严禁编写任何低版本系统向下兼容代码**（Android 原生宿主基线锁定为 Android 15 / API 35 / `minSdk = 35`，iOS 原生宿主基线锁定为 iOS 16.0+；严禁在 Kotlin 原生通道源码中出现 `Build.VERSION.SDK_INT` 判断，严禁在 Swift 原生通道源码中出现针对旧版系统的 `#available` 降级分支或废弃 API 包袱）  

@@ -10,17 +10,22 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.util.Log
 import android.util.Size
 import androidx.exifinterface.media.ExifInterface
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -32,10 +37,15 @@ import kotlin.math.roundToInt
  */
 class MediaLibraryBridge(
     private val activity: Activity
-) : MethodChannel.MethodCallHandler {
+) : MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
 
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var pendingIntentResult: MethodChannel.Result? = null
+    private var motionEventSink: EventChannel.EventSink? = null
+    private var motionScanJob: Job? = null
+    private val pendingLiveIdsLock = Any()
+    private val pendingLivePhotoIds = LinkedHashSet<Long>()
 
     private data class RawMediaItem(
         val id: Long,
@@ -77,17 +87,29 @@ class MediaLibraryBridge(
         return true
     }
 
+    override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+        motionEventSink = events
+        flushPendingLivePhotos()
+    }
+
+    override fun onCancel(arguments: Any?) {
+        motionEventSink = null
+    }
+
     fun dispose() {
+        motionScanJob?.cancel()
+        motionEventSink = null
         scope.cancel()
     }
 
     private fun handleFetchAllMedia(result: MethodChannel.Result) {
         scope.launch {
             try {
-                val items = queryAllMedia()
+                val (items, unscannedPhotos) = queryAllMedia()
                 withContext(Dispatchers.Main) {
                     result.success(items)
                 }
+                startMotionPhotoScan(unscannedPhotos)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -99,7 +121,7 @@ class MediaLibraryBridge(
         }
     }
 
-    private fun queryAllMedia(): List<Map<String, Any?>> {
+    private fun queryAllMedia(): Pair<List<Map<String, Any?>>, List<RawMediaItem>> {
         val context = activity.applicationContext
         MotionPhotoHelper.initCache(context)
 
@@ -192,6 +214,7 @@ class MediaLibraryBridge(
         }
 
         val resultMaps = mutableListOf<Map<String, Any?>>()
+        val unscannedPhotos = mutableListOf<RawMediaItem>()
         val grouped = rawItems.groupBy { "${it.bucketName}_${it.name.substringBeforeLast(".")}" }
 
         grouped.forEach { (_, group) ->
@@ -224,27 +247,86 @@ class MediaLibraryBridge(
 
                 val remaining = photos.drop(1) + videos.drop(1)
                 remaining.forEach { item ->
-                    val isMotion = if (item.type == "photo") {
-                        MotionPhotoHelper.isKnownMotionPhoto(item.id) ?: false
+                    val known = if (item.type == "photo") {
+                        MotionPhotoHelper.isKnownMotionPhoto(item.id)
                     } else {
                         false
                     }
-                    resultMaps.add(item.toMap(isMotion))
+                    if (item.type == "photo" && known == null && item.size >= MotionPhotoHelper.MIN_SCAN_SIZE) {
+                        unscannedPhotos.add(item)
+                    }
+                    resultMaps.add(item.toMap(known ?: false))
                 }
             } else {
                 group.forEach { item ->
-                    val isMotion = if (item.type == "photo") {
-                        MotionPhotoHelper.isKnownMotionPhoto(item.id) ?: false
+                    val known = if (item.type == "photo") {
+                        MotionPhotoHelper.isKnownMotionPhoto(item.id)
                     } else {
                         false
                     }
-                    resultMaps.add(item.toMap(isMotion))
+                    if (item.type == "photo" && known == null && item.size >= MotionPhotoHelper.MIN_SCAN_SIZE) {
+                        unscannedPhotos.add(item)
+                    }
+                    resultMaps.add(item.toMap(known ?: false))
                 }
             }
         }
 
         resultMaps.shuffle()
-        return resultMaps
+        return resultMaps to unscannedPhotos
+    }
+
+    private fun startMotionPhotoScan(unscannedPhotos: List<RawMediaItem>) {
+        motionScanJob?.cancel()
+        if (unscannedPhotos.isEmpty()) return
+
+        val context = activity.applicationContext
+        val sortedTargets = unscannedPhotos.sortedByDescending { it.date }
+        motionScanJob = scope.launch {
+            var scannedCount = 0
+            var dirtySinceFlush = 0
+            for (photo in sortedTargets) {
+                if (!isActive) break
+                val isMotion = MotionPhotoHelper.isMotionPhoto(
+                    context = context,
+                    id = photo.id,
+                    uri = photo.uri,
+                    path = photo.path,
+                    fileSize = photo.size
+                )
+                if (isMotion) {
+                    synchronized(pendingLiveIdsLock) {
+                        pendingLivePhotoIds.add(photo.id)
+                    }
+                    dirtySinceFlush++
+                }
+                scannedCount++
+                if (dirtySinceFlush >= 10 || (scannedCount % 30 == 0 && dirtySinceFlush > 0)) {
+                    dirtySinceFlush = 0
+                    flushPendingLivePhotos()
+                }
+                if (scannedCount % 50 == 0) {
+                    MotionPhotoHelper.persistCache(context)
+                }
+            }
+            if (scannedCount > 0) {
+                MotionPhotoHelper.persistCache(context)
+                flushPendingLivePhotos()
+            }
+        }
+    }
+
+    private fun flushPendingLivePhotos() {
+        val batch: List<Long>
+        synchronized(pendingLiveIdsLock) {
+            if (pendingLivePhotoIds.isEmpty()) return
+            if (motionEventSink == null) return
+            batch = pendingLivePhotoIds.toList()
+            pendingLivePhotoIds.clear()
+        }
+        mainHandler.post {
+            motionEventSink?.success(batch)
+        }
     }
 
     private fun RawMediaItem.toMap(isMotion: Boolean): Map<String, Any?> = mapOf(
@@ -686,6 +768,7 @@ class MediaLibraryBridge(
 
     companion object {
         const val CHANNEL_NAME = "com.jian.relive/media_library"
+        const val MOTION_EVENT_CHANNEL_NAME = "com.jian.relive/media_library/motion_events"
         private const val TAG = "MediaLibraryBridge"
         private const val REQUEST_CODE_MEDIA_CONFIRM = 9103
     }

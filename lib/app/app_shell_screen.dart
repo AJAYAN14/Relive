@@ -49,7 +49,17 @@ class AppShellScreen extends StatelessWidget {
       ),
     ];
 
-    return Scaffold(
+    final isDarkCanvas =
+        Theme.of(context).brightness == Brightness.dark ||
+            navigationShell.currentIndex == 1;
+    final overlayStyle = (isDarkCanvas
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark)
+        .copyWith(statusBarColor: Colors.transparent);
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: overlayStyle,
+      child: Scaffold(
       body: Stack(
         children: <Widget>[
           Positioned.fill(child: navigationShell),
@@ -83,6 +93,7 @@ class AppShellScreen extends StatelessWidget {
             ),
           ),
         ],
+      ),
       ),
     );
   }

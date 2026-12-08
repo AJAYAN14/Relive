@@ -153,8 +153,12 @@ class _FeedScreenState extends State<FeedScreen> {
         final safePage =
             items.isEmpty ? 0 : _currentPage.clamp(0, items.length - 1);
 
-        return Scaffold(
-          backgroundColor: AppColors.reliveCanvasDark,
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle.light.copyWith(
+            statusBarColor: Colors.transparent,
+          ),
+          child: Scaffold(
+            backgroundColor: AppColors.reliveCanvasDark,
           body: Stack(
             fit: StackFit.expand,
             children: <Widget>[
@@ -388,6 +392,7 @@ class _FeedScreenState extends State<FeedScreen> {
                 ),
               ),
             ],
+          ),
           ),
         );
       },
@@ -654,6 +659,8 @@ class _FeedEmptyView extends StatelessWidget {
     return Center(
       child: ReliveResponsiveContainer(
         maxWidth: AppBreakpoints.modalMaxWidth,
+        alignment: Alignment.center,
+        heightFactor: 1.0,
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,

@@ -5,9 +5,9 @@ import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/theme/app_typography.dart';
 import '../model/stats_models.dart';
 
-/// 2x2 拍摄指标卡片组（视频时长、拍摄足迹、喜欢标记、最活跃单日）。
+/// 非对称 Bento 拍摄指标卡片组（采用通透微阴影与同心圆角排版，消除生硬边框套娃）。
 class StatsMetricGrid extends StatelessWidget {
-  /// 创建一个指标网格卡片组。
+  /// 创建一个 Bento 指标卡片组。
   const StatsMetricGrid({
     required this.stats,
     super.key,
@@ -47,97 +47,99 @@ class StatsMetricGrid extends StatelessWidget {
             ? l10n.statsVideoDurationLessThanOne
             : l10n.statsVideoDurationMins(stats.totalDurationMins);
     final comparisonText = _formatComparisonText(context, stats.movieComparison);
+    final activeDayText = stats.mostActiveDate != null
+        ? l10n.statsMostActiveDetail(
+            stats.mostActiveDate!,
+            stats.mostActiveCount,
+          )
+        : l10n.statsActiveEmpty;
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Expanded(
-                child: _MetricCard(
-                  icon: Icons.videocam_outlined,
-                  badgeColor: semantic.infoSoft,
-                  iconColor: semantic.onInfoSoft,
-                  title: l10n.statsVideoTitle,
-                  value: durationText,
-                  subtitle: comparisonText.isNotEmpty ? comparisonText : null,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: _MetricCard(
-                  icon: Icons.place_outlined,
-                  badgeColor: semantic.warningSoft,
-                  iconColor: semantic.onWarningSoft,
-                  title: l10n.statsLocationTitle,
-                  value: l10n.statsLocationCount(stats.locationCount),
-                ),
-              ),
-            ],
-          ),
+        _FeaturedVideoCard(
+          title: l10n.statsVideoTitle,
+          value: durationText,
+          comparisonText: comparisonText.isNotEmpty ? comparisonText : null,
         ),
         const SizedBox(height: AppSpacing.sm),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Expanded(
-                child: _MetricCard(
-                  icon: Icons.favorite_border_rounded,
-                  badgeColor: semantic.accentSoft,
-                  iconColor: semantic.onAccentSoft,
-                  title: l10n.statsLikesTitle,
-                  value: stats.likedCount.toString(),
-                ),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: _CompactMetricTile(
+                icon: Icons.place_outlined,
+                badgeColor: semantic.warningSoft,
+                iconColor: semantic.onWarningSoft,
+                title: l10n.statsLocationTitle,
+                value: l10n.statsLocationCount(stats.locationCount),
               ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: _MetricCard(
-                  icon: Icons.whatshot_outlined,
-                  badgeColor: semantic.successSoft,
-                  iconColor: semantic.onSuccessSoft,
-                  title: l10n.statsActiveDayTitle,
-                  value: stats.mostActiveDate != null
-                      ? l10n.statsMostActiveDetail(
-                          stats.mostActiveDate!,
-                          stats.mostActiveCount,
-                        )
-                      : l10n.statsActiveEmpty,
-                  compactValue: stats.mostActiveDate != null,
-                ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: _CompactMetricTile(
+                icon: Icons.favorite_border_rounded,
+                badgeColor: semantic.accentSoft,
+                iconColor: semantic.onAccentSoft,
+                title: l10n.statsLikesTitle,
+                value: stats.likedCount.toString(),
               ),
-            ],
-          ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        _HighlightStripCard(
+          icon: Icons.local_fire_department_rounded,
+          badgeColor: semantic.successSoft,
+          iconColor: semantic.onSuccessSoft,
+          title: l10n.statsActiveDayTitle,
+          value: activeDayText,
         ),
       ],
     );
   }
 }
 
-class _MetricCard extends StatelessWidget {
-  const _MetricCard({
-    required this.icon,
-    required this.badgeColor,
-    required this.iconColor,
+List<BoxShadow> _metricCardShadows(BuildContext context) {
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  if (isDark) {
+    return <BoxShadow>[
+      BoxShadow(
+        color: Colors.black.withValues(alpha: 0.28),
+        blurRadius: 14,
+        offset: const Offset(0, 4),
+      ),
+    ];
+  }
+  return <BoxShadow>[
+    BoxShadow(
+      color: Colors.black.withValues(alpha: 0.03),
+      blurRadius: 16,
+      offset: const Offset(0, 6),
+    ),
+    BoxShadow(
+      color: Colors.black.withValues(alpha: 0.02),
+      blurRadius: 3,
+      offset: const Offset(0, 1),
+    ),
+  ];
+}
+
+class _FeaturedVideoCard extends StatelessWidget {
+  const _FeaturedVideoCard({
     required this.title,
     required this.value,
-    this.compactValue = false,
-    this.subtitle,
+    this.comparisonText,
   });
 
-  final IconData icon;
-  final Color badgeColor;
-  final Color iconColor;
   final String title;
   final String value;
-  final bool compactValue;
-  final String? subtitle;
+  final String? comparisonText;
 
   @override
   Widget build(BuildContext context) {
     final semantic = context.semanticColors;
     final textTheme = context.textTheme;
+    final animDuration = AppMotion.resolveDuration(context, AppMotion.fast);
 
     return Tooltip(
       message: '$title: $value',
@@ -146,7 +148,134 @@ class _MetricCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: semantic.surface,
           borderRadius: AppRadius.mdAll,
-          border: Border.all(color: semantic.borderSubtle),
+          border: Border.all(color: Colors.transparent),
+          boxShadow: _metricCardShadows(context),
+        ),
+        child: Row(
+          children: <Widget>[
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: semantic.infoSoft,
+                borderRadius: const BorderRadius.all(Radius.circular(12)),
+              ),
+              alignment: Alignment.center,
+              child: Icon(
+                Icons.videocam_outlined,
+                size: 22,
+                color: semantic.onInfoSoft,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.labelLarge?.copyWith(
+                      color: semantic.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  AnimatedSwitcher(
+                    duration: animDuration,
+                    child: Align(
+                      key: ValueKey<String>(value),
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.tabular(
+                          textTheme.headlineSmall?.copyWith(
+                            color: semantic.textPrimary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (comparisonText != null) ...<Widget>[
+                    const SizedBox(height: AppSpacing.xs),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: semantic.infoSoft,
+                        borderRadius: const BorderRadius.all(
+                          Radius.circular(AppRadius.pill),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Icon(
+                            Icons.movie_outlined,
+                            size: 13,
+                            color: semantic.onInfoSoft,
+                          ),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              comparisonText!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.labelMedium?.copyWith(
+                                color: semantic.onInfoSoft,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CompactMetricTile extends StatelessWidget {
+  const _CompactMetricTile({
+    required this.icon,
+    required this.badgeColor,
+    required this.iconColor,
+    required this.title,
+    required this.value,
+  });
+
+  final IconData icon;
+  final Color badgeColor;
+  final Color iconColor;
+  final String title;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+    final animDuration = AppMotion.resolveDuration(context, AppMotion.fast);
+
+    return Tooltip(
+      message: '$title: $value',
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 110),
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: semantic.surface,
+          borderRadius: AppRadius.mdAll,
+          border: Border.all(color: Colors.transparent),
+          boxShadow: _metricCardShadows(context),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -155,14 +284,14 @@ class _MetricCard extends StatelessWidget {
             Row(
               children: <Widget>[
                 Container(
-                  width: 28,
-                  height: 28,
+                  width: 30,
+                  height: 30,
                   decoration: BoxDecoration(
                     color: badgeColor,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: const BorderRadius.all(Radius.circular(8)),
                   ),
                   alignment: Alignment.center,
-                  child: Icon(icon, size: 16, color: iconColor),
+                  child: Icon(icon, size: 17, color: iconColor),
                 ),
                 const SizedBox(width: AppSpacing.xs),
                 Expanded(
@@ -178,35 +307,103 @@ class _MetricCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppSpacing.sm),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
+            AnimatedSwitcher(
+              duration: animDuration,
+              child: Align(
+                key: ValueKey<String>(value),
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
                   value,
-                  maxLines: 2,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTypography.tabular(
-                    (compactValue
-                            ? textTheme.titleMedium
-                            : textTheme.titleLarge)
-                        ?.copyWith(
+                    textTheme.headlineSmall?.copyWith(
                       color: semantic.textPrimary,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
-                if (subtitle != null) ...<Widget>[
-                  const SizedBox(height: AppSpacing.xxs),
-                  Text(
-                    subtitle!,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodySmall?.copyWith(
-                      color: semantic.textSecondary,
-                    ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HighlightStripCard extends StatelessWidget {
+  const _HighlightStripCard({
+    required this.icon,
+    required this.badgeColor,
+    required this.iconColor,
+    required this.title,
+    required this.value,
+  });
+
+  final IconData icon;
+  final Color badgeColor;
+  final Color iconColor;
+  final String title;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+    final animDuration = AppMotion.resolveDuration(context, AppMotion.fast);
+
+    return Tooltip(
+      message: '$title: $value',
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm,
+        ),
+        decoration: BoxDecoration(
+          color: semantic.surface,
+          borderRadius: AppRadius.mdAll,
+          border: Border.all(color: Colors.transparent),
+          boxShadow: _metricCardShadows(context),
+        ),
+        child: Row(
+          children: <Widget>[
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: badgeColor,
+                borderRadius: const BorderRadius.all(Radius.circular(10)),
+              ),
+              alignment: Alignment.center,
+              child: Icon(icon, size: 18, color: iconColor),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.labelLarge?.copyWith(
+                  color: semantic.textSecondary,
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            AnimatedSwitcher(
+              duration: animDuration,
+              child: Text(
+                key: ValueKey<String>(value),
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.tabular(
+                  textTheme.titleSmall?.copyWith(
+                    color: semantic.textPrimary,
+                    fontWeight: FontWeight.w700,
                   ),
-                ],
-              ],
+                ),
+              ),
             ),
           ],
         ),

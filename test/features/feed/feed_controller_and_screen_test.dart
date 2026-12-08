@@ -1,6 +1,7 @@
-import 'dart:typed_data';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:relive/core/media/file_operation_service.dart';
 import 'package:relive/core/media/media_repository.dart';
@@ -271,5 +272,75 @@ void main() {
 
     expect(controller.getComments(1), <String>['Memory note']);
     expect(find.text('Memory note'), findsOneWidget);
+  });
+
+  testWidgets(
+      'FeedScreen centers empty state below filter bar and reacts to motion photo discoveries',
+      (tester) async {
+    final prefs = await PreferencesService.create();
+    final updatesController = StreamController<List<int>>.broadcast();
+    final fakeLibrary = _FakeMediaLibrary(<MediaItem>[
+      _sampleMedia(id: 10, type: 'photo', isLivePhoto: false, dateAdded: 300),
+    ]);
+    final repo = MediaRepository(
+      fakeLibrary,
+      motionPhotoUpdates: updatesController.stream,
+    );
+    await repo.refresh();
+
+    final controller = FeedController(
+      mediaRepository: repo,
+      fileOperationService: FileOperationService(
+        libraryService: fakeLibrary,
+        repository: repo,
+      ),
+      preferences: prefs,
+      soundEffectPlayer: SoundEffectPlayer(
+        platformService: _FakeSoundEffectPlatform(),
+        preferences: prefs,
+      ),
+    );
+    addTearDown(() async {
+      controller.dispose();
+      repo.dispose();
+      await updatesController.close();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: FeedScreen(
+          controller: controller,
+          isActiveTab: false,
+          onOpenLikes: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final filterBottom = tester.getBottomLeft(find.text('All')).dy;
+    final emptyIconTop =
+        tester.getTopLeft(find.byIcon(Icons.slow_motion_video_rounded)).dy;
+    expect(emptyIconTop, greaterThan(filterBottom + 40));
+
+    final regionFinder = find.byWidgetPredicate(
+      (widget) =>
+          widget is AnnotatedRegion<SystemUiOverlayStyle> &&
+          widget.value.statusBarIconBrightness == Brightness.light,
+    );
+    expect(regionFinder, findsOneWidget);
+
+    controller.setFilter(FeedFilterType.live);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.slow_motion_video_rounded), findsOneWidget);
+
+    updatesController.add(<int>[10]);
+    await tester.pumpAndSettle();
+
+    expect(controller.state.feedItems.map((e) => e.id).toList(), <int>[10]);
+    expect(find.text('LIVE'), findsOneWidget);
   });
 }

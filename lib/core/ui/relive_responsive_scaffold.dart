@@ -39,6 +39,8 @@ class ReliveResponsiveContainer extends StatelessWidget {
     this.maxWidth = AppBreakpoints.contentMaxWidth,
     this.padding = EdgeInsets.zero,
     this.applyHorizontalSafeArea = true,
+    this.alignment = Alignment.topCenter,
+    this.heightFactor,
     required this.child,
   });
 
@@ -51,13 +53,20 @@ class ReliveResponsiveContainer extends StatelessWidget {
   /// 是否在左右两侧应用系统安全区避让。
   final bool applyHorizontalSafeArea;
 
+  /// 容器内部子组件的对齐方式。
+  final AlignmentGeometry alignment;
+
+  /// 垂直方向收缩因子；放在 `Center` 等需要包裹高度的父容器中时可设为 `1.0`。
+  final double? heightFactor;
+
   /// 内部子组件。
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     Widget content = Align(
-      alignment: Alignment.topCenter,
+      alignment: alignment,
+      heightFactor: heightFactor,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
         child: Padding(

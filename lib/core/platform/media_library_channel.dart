@@ -48,13 +48,46 @@ abstract interface class MediaLibraryPlatformService {
   Future<ReliveResult<String?>> resolvePlayableVideoUri(Uri uri);
 }
 
+/// 可选的实况/动态照片增量扫描事件流提供者契约。
+abstract interface class MotionPhotoScanSource
+    implements MediaLibraryPlatformService {
+  /// 后台扫描新发现的实况照片标识符批次流。
+  Stream<List<int>> get motionPhotoUpdates;
+}
+
 /// 基于 [MethodChannel] 的媒体库平台服务默认实现。
-class MethodChannelMediaLibraryService implements MediaLibraryPlatformService {
+class MethodChannelMediaLibraryService implements MotionPhotoScanSource {
   /// 创建媒体库平台服务实例。
-  MethodChannelMediaLibraryService({MethodChannel? channel})
-      : _channel = channel ?? const MethodChannel(PlatformChannels.mediaLibrary);
+  MethodChannelMediaLibraryService({
+    MethodChannel? channel,
+    EventChannel? motionEventChannel,
+  })  : _channel = channel ?? const MethodChannel(PlatformChannels.mediaLibrary),
+        _motionEventChannel = motionEventChannel ??
+            const EventChannel(PlatformChannels.mediaLibraryMotionEvents);
 
   final MethodChannel _channel;
+  final EventChannel _motionEventChannel;
+  Stream<List<int>>? _motionPhotoUpdates;
+
+  @override
+  Stream<List<int>> get motionPhotoUpdates {
+    return _motionPhotoUpdates ??= _motionEventChannel
+        .receiveBroadcastStream()
+        .where((event) => event is List)
+        .map((event) => (event as List<Object?>)
+            .whereType<num>()
+            .map((value) => value.toInt())
+            .toList(growable: false))
+        .where((ids) => ids.isNotEmpty)
+        .handleError((Object error, StackTrace stackTrace) {
+      developer.log(
+        '实况照片增量扫描流异常',
+        name: 'MediaLibraryChannel',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    });
+  }
 
   @override
   Future<ReliveResult<List<MediaItem>>> fetchAllMedia() async {

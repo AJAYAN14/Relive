@@ -140,6 +140,37 @@ void main() {
       expect(repo.items.length, equals(1));
       expect(repo.findMediaItem(1), isNull);
     });
+
+    test('applies background motion photo discoveries from update stream',
+        () async {
+      final platform = _FakeMediaLibraryPlatform()
+        ..remoteItems = <MediaItem>[
+          _sampleItem(1, 1000, isLive: false),
+          _sampleItem(2, 1010, isLive: false),
+        ];
+      final updatesController = StreamController<List<int>>.broadcast();
+      final repo = MediaRepository(
+        platform,
+        motionPhotoUpdates: updatesController.stream,
+      );
+      addTearDown(() async {
+        repo.dispose();
+        await updatesController.close();
+      });
+
+      await repo.refresh();
+      expect(repo.findMediaItem(2)?.isLivePhoto, isFalse);
+
+      var notifyCount = 0;
+      repo.addListener(() => notifyCount++);
+
+      updatesController.add(<int>[2]);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(repo.findMediaItem(2)?.isLivePhoto, isTrue);
+      expect(repo.findMediaItem(1)?.isLivePhoto, isFalse);
+      expect(notifyCount, equals(1));
+    });
   });
 
   group('MediaAnalysisService', () {

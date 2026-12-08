@@ -127,7 +127,7 @@
 | **E6** | Feature 横向交叉依赖 | `lib/features/A` 中存在 `features/B` 的 `import`；或 `core/` 导入 `features/` | 🔴 阻断 |
 | **E7** | 空异常吞没 | 代码中出现 `catch (...) {}` 且主体为空或仅注释 | 🔴 阻断 |
 | **E8** | 历史版本分支污染 | `android/` 源码中出现 `Build.VERSION.SDK_INT`，或 `ios/` 源码中出现过时兼容分支 / `AssetsLibrary` | 🔴 阻断 |
-| **E9** | 非法 Debug 安装或静态报错 | `flutter analyze` 存在未解决错误/警告，或将 Debug APK 安装到真机 | 🔴 阻断 |
+| **E9** | 静态分析报错或未确认混装 | `flutter analyze` 存在未解决错误/警告，或未经用户确认混装不同签名的 Debug/Release 包 | 🔴 阻断 |
 
 ---
 
